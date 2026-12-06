@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { store, createOutput, deleteOutput, setPowerSettings, refresh } from '../store'
+import { get, post } from '../api/client'
+
+const s = computed(() => store.s)
+const info = ref<any>(null)
+
+const protocols = ['WS2812B', 'WS2811', 'WS2813', 'SK6812_RGB', 'SK6812_RGBW', 'APA102', 'SK9822', 'WS2801']
+
+// --- single-strip form ---
+const strip = ref({
+  name: 'LED strip',
+  type: 'neopixel' as 'neopixel' | 'analog',
+  protocol: 'WS2812B',
+  ledCount: 60,
+  dataGpio: 18,
+  analogChannels: 3 as 1 | 3,
+  gpios: [18, 12, 19] as number[], // analog: 1 = [w], 3 = [R, G, B]
+})
+const pwmHw = ref<any>({ available: false, chips: [], gpio_map: [] })
+const formErr = ref('')
+
+function gpioToChannel(gpio: number, idx: number): { gpio: number; chip: number; channel: number } {
+  const m = pwmHw.value.gpio_map?.find((g: any) => g.gpio === gpio)
+  if (m) return { gpio, chip: m.chip, channel: m.channel }
+  const chip = pwmHw.value.chips?.[0]?.chip ?? 0
+  return { gpio, chip, channel: idx }
+}
+
+async function addStrip() {
+  formErr.value = ''
+  try {
+    if (s.value && s.value.outputs.length) {
+      if (!confirm('Replace the currently configured strip?')) return
+      for (const o of s.value.outputs) await deleteOutput(o.id)
+    }
+    const cfg: any = { id: 'strip', name: strip.value.name || 'LED strip' }
+    if (strip.value.type === 'neopixel') {
+      cfg.kind = 'addressable'
+      cfg.addressable = {
+        protocol: strip.value.protocol,
+        led_count: strip.value.ledCount,
+        data_gpio: strip.value.dataGpio,
+        rgbw: strip.value.protocol === 'SK6812_RGBW',
+        color_order: 'GRB',
+        voltage: 5, // NeoPixel strips are always 5V — not software-controllable
+      }
+    } else {
+      cfg.kind = 'analog'
+      const n = strip.value.analogChannels
+      const gpios = strip.value.gpios.slice(0, n)
+      cfg.analog = {
+        channel_type: n === 1 ? 'single' : 'rgb',
+        voltage: 12, // informational only (watts estimate); set via API for 24V installs
+        pwm_frequency: 1000,
+        channel_order: 'RGB',
+        channels: gpios.map((g, i) => gpioToChannel(g, i)),
+        max_ma: { r: 500, g: 500, b: 500, w: 500 },
+      }
+    }
+    await createOutput(cfg)
+  } catch (e: any) {
+    formErr.value = e.message
+  }
+}
+
+async function removeStrip(o: any) {
+  if (!confirm(`Remove strip '${o.name}'?`)) return
+  await deleteOutput(o.id)
+}
+
+const powerForm = ref<any>({ limiter_enabled: true, max_psu_ma: 10000, per_output_enabled: false, safety_reserve_ma: 0, refresh_hz: 10 })
+
+async function savePower() {
+  await setPowerSettings(powerForm.value)
+  await refresh()
+}
+
+async function downloadBackup() {
+  const data = await get('/api/backup')
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'piled-backup.json'
+  a.click()
+}
+
+async function restoreBackup(ev: Event) {
+  const f = (ev.target as HTMLInputElement).files?.[0]
+  if (!f) return
+  await post('/api/backup/restore', JSON.parse(await f.text()))
+  await refresh()
+}
+
+onMounted(async () => {
+  info.value = await get('/api/info').catch(() => null)
+  const p = await get('/api/power').catch(() => null)
+  if (p) powerForm.value = p.settings
+  pwmHw.value = await get('/api/hardware/pwm').catch(() => ({ available: false, chips: [], gpio_map: [] }))
+})
+
+function stripSummary(o: any): string {
+  if (o.kind === 'addressable') {
+    const a = o.config.addressable
+    return `${a.protocol} · ${o.length} LEDs · data GPIO${a.data_gpio}${a.rgbw ? ' · RGBW' : ''}`
+  }
+  const a = o.config.analog
+  const gpios = a.channels.map((c: any) => 'GPIO' + c.gpio).join(', ')
+  return `${a.channel_type.toUpperCase()} · ${o.channels} ch · ${gpios}`
+}
+</script>
+
+<template>
+  <div v-if="s">
+    <div class="panel">
+      <h2>LED strip</h2>
+      <p class="muted">One strip per PiLED instance. Re-configuring replaces the current strip.</p>
+
+      <table v-if="s.outputs.length">
+        <tr><th>name</th><th>type</th><th>configuration</th><th>driver</th><th></th></tr>
+        <tr v-for="o in s.outputs" :key="o.id">
+          <td>{{ o.name }}</td>
+          <td>{{ o.kind === 'addressable' ? 'NeoPixel' : 'Analog PWM' }}</td>
+          <td>{{ stripSummary(o) }}</td>
+          <td>
+            <span class="badge ok" v-if="o.driver.hardware">hw</span>
+            <span class="badge sim" v-else>simulated</span>
+          </td>
+          <td><button class="btn danger" @click="removeStrip(o)">Remove</button></td>
+        </tr>
+      </table>
+
+      <h2 style="margin-top:16px">{{ s.outputs.length ? 'Re-configure strip' : 'Configure strip' }}</h2>
+      <div class="col" style="max-width: 460px">
+        <div class="row">
+          <label style="margin:0"><input type="radio" value="neopixel" v-model="strip.type" /> NeoPixel (addressable)</label>
+          <label style="margin:0"><input type="radio" value="analog" v-model="strip.type" /> Analog (non-addressable, PWM)</label>
+        </div>
+        <div><label>strip name</label><input type="text" v-model="strip.name" style="width: 220px" /></div>
+
+        <template v-if="strip.type === 'neopixel'">
+          <div class="row">
+            <div><label>protocol</label>
+              <select v-model="strip.protocol" style="width: 150px">
+                <option v-for="p in protocols" :key="p" :value="p">{{ p }}</option>
+              </select>
+            </div>
+            <div><label>LED count</label><input type="number" v-model.number="strip.ledCount" min="1" style="width: 90px" /></div>
+            <div><label>data GPIO</label><input type="number" v-model.number="strip.dataGpio" min="0" max="27" style="width: 80px" /></div>
+          </div>
+          <p class="muted">WS2812B/WS2813/SK6812 on GPIO 12/13/18/19 (PWM/DMA). APA102/SK9822 use SPI0.</p>
+        </template>
+
+        <template v-else>
+          <div class="row">
+            <label style="margin:0"><input type="radio" :value="1" v-model.number="strip.analogChannels" /> 1 channel (single colour)</label>
+            <label style="margin:0"><input type="radio" :value="3" v-model.number="strip.analogChannels" /> 3 channels (RGB)</label>
+          </div>
+          <div class="row">
+            <div v-for="i in strip.analogChannels" :key="i">
+              <label>{{ strip.analogChannels === 1 ? 'GPIO' : ['R GPIO', 'G GPIO', 'B GPIO'][i - 1] }}</label>
+              <input type="number" v-model.number="strip.gpios[i - 1]" min="0" max="27" style="width: 80px" />
+            </div>
+          </div>
+          <p class="muted" v-if="pwmHw.available">
+            PWM available: {{ pwmHw.chips.map((c: any) => 'pwmchip' + c.chip + ' ch' + c.channels.join(',')).join('; ') }}
+            (GPIO 12/13/18/19 map automatically on Pi 5). Drive 12V/24V strips via MOSFETs.
+          </p>
+          <p class="muted" v-else>No PWM hardware detected (simulated mode) — GPIOs are recorded but output is simulated.</p>
+        </template>
+
+        <div class="row">
+          <button class="btn primary" @click="addStrip">{{ s.outputs.length ? 'Replace strip' : 'Add strip' }}</button>
+          <span v-if="formErr" style="color: var(--danger)">{{ formErr }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Power management (automatic brightness limiter)</h2>
+      <div class="row" style="align-items:flex-end">
+        <div><label><input type="checkbox" v-model="powerForm.limiter_enabled" /> enabled</label></div>
+        <div><label>Max PSU current (mA)</label><input type="number" v-model.number="powerForm.max_psu_ma" style="width:120px" /></div>
+        <div><label><input type="checkbox" v-model="powerForm.per_output_enabled" /> per-output budgets</label></div>
+        <div><label>safety reserve (mA)</label><input type="number" v-model.number="powerForm.safety_reserve_ma" style="width:110px" /></div>
+        <button class="btn primary" @click="savePower">Save</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Backup &amp; info</h2>
+      <div class="row">
+        <button class="btn" @click="downloadBackup">Download backup</button>
+        <label class="btn" style="cursor:pointer">Restore…<input type="file" accept="application/json" style="display:none" @change="restoreBackup" /></label>
+      </div>
+      <div class="muted" style="margin-top:10px" v-if="info">
+        PiLED v{{ info.version }} · Python {{ info.python }} · {{ info.machine }} · uptime {{ info.uptime_s }}s ·
+        CPU {{ info.cpu_percent }}% · mem {{ info.memory?.percent }}% · {{ info.errors?.length || 0 }} error(s)
+      </div>
+    </div>
+  </div>
+</template>
