@@ -1,0 +1,34 @@
+services:
+  pileld:
+    build: .
+    image: pileld:latest
+    container_name: pileld
+    restart: unless-stopped
+    # Option A (recommended on Raspberry Pi): host network so the web UI, API and
+    # future mDNS discovery are directly reachable on the LAN.
+    # network_mode: host
+    # Option B: explicit port mapping.
+    ports:
+      - "8080:8080"
+    volumes:
+      # Persistent configuration, presets, playlists and database.
+      - ./data:/data
+    # Hardware access on Raspberry Pi 5 (GPIO/PWM via RP1, SPI, DMA, USB audio).
+    # Privileged is the simplest reliable option for GPIO/SPI/DMA + sysfs PWM:
+    privileged: true
+    # Granular alternative to privileged:
+    # devices:
+    #   - /dev/gpiochip0:/dev/gpiochip0
+    #   - /dev/gpiochip4:/dev/gpiochip4
+    #   - /dev/spidev0.0:/dev/spidev0.0
+    #   - /dev/spidev0.1:/dev/spidev0.1
+    #   - /dev/mem:/dev/mem
+    #   - /dev/snd:/dev/snd
+    # volumes:
+    #   - /sys/class/pwm:/sys/class/pwm:rw
+    environment:
+      - PILED_DATA_DIR=/data
+      - PILED_HOST=0.0.0.0
+      - PILED_PORT=8080
+      # Force the simulated output driver (useful for CI / x86 dev machines):
+      # - PILED_SIMULATE=1
