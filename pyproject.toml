@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "piled"
+version = "0.1.0"
+description = "PiLED - Linux-native, WLED-like LED controller for Raspberry Pi 5 and other Linux SBCs"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "numpy>=1.26",
+    "psutil>=5.9",
+    "bcrypt>=4.1",
+]
+
+[project.optional-dependencies]
+hardware = [
+    "rpi_ws281x>=5.0.0 ; platform_machine == 'aarch64' and sys_platform == 'linux'",
+    "spidev>=3.6 ; platform_machine == 'aarch64' and sys_platform == 'linux'",
+]
+audio = [
+    "sounddevice>=0.5",
+    "scipy>=1.11",
+]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+piled = "piled.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
