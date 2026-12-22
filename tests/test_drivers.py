@@ -37,14 +37,7 @@ def _fake_blinka(monkeypatch):
             self.deinited = True
 
         def __setitem__(self, i, value):
-            if isinstance(i, slice):
-                rng = range(*i.indices(self.n))
-                vals = list(value)
-                assert len(vals) == len(rng)
-                for j, v in zip(rng, vals):
-                    self.buf[j] = tuple(v)
-            else:
-                self.buf[i] = tuple(value)
+            self.buf[i] = tuple(value)
 
         def __getitem__(self, i):
             return self.buf[i]
@@ -159,40 +152,6 @@ def test_neopixel_rejects_unsupported_gpio(monkeypatch):
         pass
     # factory falls back to simulated
     assert isinstance(create_driver(out, simulate=False), SimulatedDriver)
-
-
-def test_neopixel_offset_is_clamped(monkeypatch):
-    _fake_blinka(monkeypatch)
-    out = OutputConfig(
-        id="o", kind=OutputKind.addressable,
-        addressable=AddressableConfig(led_count=4, data_gpio=18, offset=10,
-                                       driver=DriverBackend.NEOPIXEL),
-    )
-    d = create_driver(out, simulate=False)
-    d.write(np.full((4, 3), 200, dtype=np.uint8))  # offset 10 must not write out of range
-    assert d._pixels.buf[0] == (200, 200, 200)
-    assert d._pixels.buf[3] == (200, 200, 200)
-
-
-def test_neopixel_releases_pi5_pio_on_init_and_shutdown(monkeypatch):
-    calls = []
-    fake_pi5 = types.ModuleType("adafruit_raspberry_pi5_neopixel_write")
-    fake_pi5.free_pio = lambda: calls.append("free_pio")
-    monkeypatch.setitem(sys.modules, "adafruit_raspberry_pi5_neopixel_write", fake_pi5)
-    _fake_blinka(monkeypatch)
-    from piled.drivers.neopixel import NeoPixelDriver
-
-    out = OutputConfig(
-        id="p", kind=OutputKind.addressable,
-        addressable=AddressableConfig(led_count=4, data_gpio=18, driver=DriverBackend.NEOPIXEL),
-    )
-    d = NeoPixelDriver(out)
-    d.init()
-    d.write(np.zeros((4, 3), dtype=np.uint8))
-    d.shutdown()
-    # free_pio() must be called on init and on shutdown, so that re-creating
-    # the driver on the same pin re-muxes the pad to PIO (Pi 5)
-    assert calls == ["free_pio", "free_pio"]
 
 
 def test_legacy_ws281x_driver_value_maps_to_auto():

@@ -154,9 +154,6 @@ Endpoints: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`,
 - Brightness is expressed in **percent, 0–100 %** (100 % = 255 PWM) in `/api/state` and in
   output/segment configs. The WLED-compatible `/json/*` endpoints keep WLED's 0–255
   `bri`/`lum` wire scale and are mapped automatically.
-- Segments use 0-based half-open ranges on the wire (`start`/`stop`, WLED-compatible);
-  the web UI shows them 1-based and inclusive (first LED = 1, first segment id = 1, so
-  10 LEDs split in two is `1–5` and `6–10`).
 - REST: `/api/state`, `/api/outputs`, `/api/outputs/{id}/segments`, `/api/effects`,
   `/api/palettes`, `/api/power`, `/api/presets`, `/api/info`, `/api/backup` — see
   `backend/piled/api/routes.py`.

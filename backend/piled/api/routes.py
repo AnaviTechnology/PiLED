@@ -115,7 +115,7 @@ def add_segment(request: Request, output_id: str, body: dict, _: dict = Depends(
     try:
         seg = Segment(**body)
         segs = eng(request).outputs.get_segments(output_id)
-        seg.id = max([s.id for s in segs], default=0) + 1  # ids are 1-based for users
+        seg.id = max([s.id for s in segs], default=-1) + 1
         segs.append(seg)
         eng(request).outputs.set_segments(output_id, segs)
     except KeyError:

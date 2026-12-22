@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import threading
-import time
 
 import numpy as np
 
@@ -28,25 +27,6 @@ _ORDER_MAP = {
     ColorOrder.BRG: "BRG",
     ColorOrder.BGR: "BGR",
 }
-
-
-def _release_pi5_pio() -> None:
-    """Release the Pi 5 PIO resources held by the Blinka neopixel driver.
-
-    The driver (adafruit_raspberry_pi5_neopixel_write) keeps the PIO in C
-    statics and only muxes the pad to PIO on first use or when the GPIO
-    changes. After a driver re-init on the same pin, blinka's DigitalInOut
-    re-claims the line as a plain GPIO output and the pad stays on GPIO, so
-    the PIO no longer reaches the pad and the strip goes dark (no error is
-    raised). Calling free_pio() forces a full re-init, including the pad mux,
-    on the next write.
-    """
-    try:
-        from adafruit_raspberry_pi5_neopixel_write import free_pio
-
-        free_pio()
-    except Exception:
-        pass  # not a Pi 5 (or module missing) - nothing to release
 
 
 class NeoPixelDriver(LedDriver):
@@ -84,31 +64,18 @@ class NeoPixelDriver(LedDriver):
 
     def init(self) -> None:
         cfg = self._cfg
-        _release_pi5_pio()  # force full PIO re-init (pad mux) on next write
         pin = getattr(self._board, NEOPIXEL_GPIO_PINS[cfg.data_gpio])
         order = _ORDER_MAP.get(cfg.color_order, "GRB")
         if cfg.rgbw and not order.endswith("W"):
             order += "W"
-        # Retry briefly: right after a previous driver on the same pin was shut
-        # down, the GPIO line can still be released asynchronously (EBUSY).
-        pixels = None
-        last_exc: Exception | None = None
-        for _ in range(3):
-            try:
-                pixels = self._np.NeoPixel(
-                    pin,
-                    cfg.led_count,
-                    bpp=self._channels,
-                    brightness=1.0,  # brightness is applied to the frame by the engine/renderer
-                    auto_write=False,
-                    pixel_order=order,
-                )
-                break
-            except Exception as exc:
-                last_exc = exc
-                time.sleep(0.2)
-        if pixels is None:
-            raise DriverUnavailable(f"neopixel init on GPIO{cfg.data_gpio} failed: {last_exc}")
+        pixels = self._np.NeoPixel(
+            pin,
+            cfg.led_count,
+            bpp=self._channels,
+            brightness=1.0,  # brightness is applied to the frame by the engine/renderer
+            auto_write=False,
+            pixel_order=order,
+        )
         pixels.fill((0,) * self._channels)
         pixels.show()
         self._pixels = pixels
@@ -128,7 +95,6 @@ class NeoPixelDriver(LedDriver):
                 except Exception:
                     pass
                 self._pixels = None
-            _release_pi5_pio()
             self._status = DriverStatus(ok=True, detail="shutdown (LEDs off)")
 
     def write(self, frame: np.ndarray) -> None:
@@ -137,14 +103,11 @@ class NeoPixelDriver(LedDriver):
                 raise DriverUnavailable("driver not initialized")
             frame = np.asarray(frame, dtype=np.uint8)
             n = min(frame.shape[0], self._cfg.led_count)
+            off = self._cfg.offset
             ch = self._channels
-            vals = frame[:n, :ch]
-            if self._cfg.reverse:
-                vals = vals[::-1]
-            # clamp the offset so we never write past the end of the strip
-            off = min(self._cfg.offset, max(0, self._cfg.led_count - n))
-            # one bulk slice assignment instead of a per-pixel Python loop
-            self._pixels[off:off + n] = [tuple(row) for row in vals.tolist()]
+            for i in range(n):
+                j = n - 1 - i if self._cfg.reverse else i
+                self._pixels[i + off] = tuple(int(v) for v in frame[j][:ch])
             self._pixels.show()
 
     def status(self) -> DriverStatus:
