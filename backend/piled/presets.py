@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .models import Segment
+from .models import Segment, normalize_brightness
 
 
 class PresetManager:
@@ -44,13 +44,24 @@ class PresetManager:
             for k in eng.state:
                 if k in st:
                     eng.state[k] = st[k]
+            if "brightness" in st:
+                eng.state["brightness"] = normalize_brightness(st["brightness"])
+            if "on" in st:
+                # keep the on <=> brightness>0 invariant (legacy presets may store both)
+                eng.state["on"] = bool(st["on"])
+                if not eng.state["on"]:
+                    if eng.state.get("brightness", 0) > 0:
+                        eng.last_brightness = eng.state["brightness"]
+                    eng.state["brightness"] = 0
+                elif int(eng.state.get("brightness", 0)) == 0:
+                    eng.state["brightness"] = eng.last_brightness
             for oid, od in (data.get("outputs") or {}).items():
                 try:
                     rt = eng.outputs.get(oid)
                 except KeyError:
                     continue
                 if "brightness" in od:
-                    rt.config.brightness = max(0, min(255, int(od["brightness"])))
+                    rt.config.brightness = normalize_brightness(od["brightness"])
                     eng.store.upsert_output(rt.config.model_dump(mode="json"))
                 if od.get("segments"):
                     eng.outputs.set_segments(oid, [Segment(**s) for s in od["segments"]])

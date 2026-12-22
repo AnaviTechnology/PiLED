@@ -27,10 +27,81 @@ def test_output_crud(client):
         "addressable": {"led_count": 60},
     })
     assert r.status_code == 409
-    r = client.post("/api/outputs/strip1/brightness", json={"brightness": 123})
-    assert r.status_code == 200 and r.json()["brightness"] == 123
+    r = client.post("/api/outputs/strip1/brightness", json={"brightness": 80})
+    assert r.status_code == 200 and r.json()["brightness"] == 80
+    # brightness is 0-100 %; larger values clamp to 100
+    r = client.post("/api/outputs/strip1/brightness", json={"brightness": 250})
+    assert r.status_code == 200 and r.json()["brightness"] == 100
     r = client.delete("/api/outputs/strip1")
     assert r.status_code == 200
+
+
+def test_on_off_coupled_to_brightness(client):
+    client.post("/api/state", json={"brightness": 42, "on": True})
+    # OFF -> brightness 0 %, previous value remembered
+    st = client.post("/api/state", json={"on": False}).json()
+    assert st["on"] is False and st["brightness"] == 0
+    # ON -> restores previous brightness
+    st = client.post("/api/state", json={"on": True}).json()
+    assert st["on"] is True and st["brightness"] == 42
+    # slider to 0 % -> button goes OFF
+    st = client.post("/api/state", json={"brightness": 0}).json()
+    assert st["on"] is False and st["brightness"] == 0
+    # slider above 0 % -> button goes ON
+    st = client.post("/api/state", json={"brightness": 70}).json()
+    assert st["on"] is True and st["brightness"] == 70
+    # OFF remembers 70, ON restores it
+    client.post("/api/state", json={"on": False})
+    st = client.post("/api/state", json={"on": True}).json()
+    assert st["on"] is True and st["brightness"] == 70
+    # WLED wire: bri=0 -> off, on=true -> bri restored on the wire (0-255)
+    st = client.post("/json/state", json={"bri": 0}).json()
+    assert st["on"] is False and st["bri"] == 0
+    st = client.post("/json/state", json={"on": True}).json()
+    assert st["on"] is True and st["bri"] == 178  # 70 % -> round(70*255/100)
+
+
+def test_shrink_led_count_clamps_segments_and_keeps_rendering(client):
+    client.post("/api/outputs", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 10},
+    })
+    client.put("/api/outputs/s/segments", json={"segments": [
+        {"id": 0, "start": 0, "stop": 10, "effect": "rainbow"},
+    ]})
+    client.post("/api/state", json={"on": True, "brightness": 100})
+    time.sleep(0.2)
+    r = client.put("/api/outputs/s", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 5},
+    })
+    assert r.status_code == 200, r.text
+    assert client.get("/api/outputs").json()["outputs"][0]["length"] == 5
+    # the stored segment is clamped to the new length and persisted
+    segs = client.get("/api/outputs/s/segments").json()["segments"]
+    assert segs[0]["stop"] == 5
+    time.sleep(0.4)
+    # renderer must not crash on the shrunken output
+    assert client.get("/api/info").json()["errors"] == []
+
+
+def test_brightness_percent_scale_and_legacy_migration(client):
+    # state brightness is 0-100 % (100% == 255)
+    r = client.post("/api/state", json={"brightness": 42})
+    assert r.json()["brightness"] == 42
+    r = client.post("/api/state", json={"brightness": 255})
+    assert r.json()["brightness"] == 100
+    # legacy 0-255 values in stored configs are converted to percent
+    r = client.post("/api/outputs", json={
+        "id": "legacy", "kind": "addressable", "brightness": 255,
+        "addressable": {"led_count": 10, "max_brightness": 128},
+    })
+    assert r.status_code == 200, r.text
+    cfg = r.json()
+    assert cfg["brightness"] == 100
+    assert cfg["addressable"]["max_brightness"] == 50  # round(128 * 100 / 255)
+    r = client.put("/api/outputs/legacy/segments", json={"segments": [
+        {"id": 0, "start": 0, "stop": 10, "brightness": 255},
+    ]})
+    assert r.status_code == 200 and r.json()["segments"][0]["brightness"] == 100
 
 
 def test_analog_output_crud(client):
@@ -68,6 +139,16 @@ def test_segments_api(client):
     assert r.status_code == 422
     r = client.delete("/api/outputs/s/segments/1")
     assert r.status_code == 200
+
+
+def test_segment_ids_start_at_1(client):
+    client.post("/api/outputs", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 10},
+    })
+    r = client.post("/api/outputs/s/segments", json={"start": 0, "stop": 5})
+    assert r.status_code == 200 and r.json()["id"] == 1
+    r = client.post("/api/outputs/s/segments", json={"start": 5, "stop": 10})
+    assert r.status_code == 200 and r.json()["id"] == 2
 
 
 def test_effects_and_palettes(client):
@@ -125,10 +206,12 @@ def test_wled_compat(client):
     body = r.json()
     assert body["on"] is True and body["leds"]["count"] == 30
     assert body["seg"][0]["stop"] == 30
-    r = client.post("/json/state", json={"on": True, "bri": 50, "col": [[1, 2, 3]], "fx": "rainbow"})
+    r = client.post("/json/state", json={"on": True, "bri": 128, "col": [[1, 2, 3]], "fx": "rainbow"})
     assert r.status_code == 200, r.text
-    assert r.json()["bri"] == 50
+    assert r.json()["bri"] == 128  # WLED wire stays 0-255
     assert r.json()["col"][0] == [1, 2, 3]
+    # internally brightness is 0-100 %: 128/255 -> 50 %
+    assert client.get("/api/state").json()["brightness"] == 50
     assert client.get("/json/info").json()["cn"] == "PiLED"
     assert isinstance(client.get("/json/effects").json(), list)
     assert isinstance(client.get("/json/palettes").json(), list)

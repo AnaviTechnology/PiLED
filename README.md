@@ -16,7 +16,8 @@ browser (Vue 3 SPA)  --REST/WS-->  FastAPI backend (piled)
                                       |  power limiter (estimated-current ABL)
                                       v
                               LED drivers (common interface)
-              rpi_ws281x (PWM/DMA) | spidev (APA102/SK9822) | sysfs PWM | simulated
+              neopixel/Blinka (PIO on Pi 5, PWM/DMA via rpi_ws281x on Pi <= 4)
+              | spidev (APA102/SK9822) | sysfs PWM | simulated
                                       |
                               SQLite + JSON (data dir)
 ```
@@ -52,7 +53,9 @@ Stop with `docker compose stop` — PiLED shuts the LEDs off safely on SIGTERM.
 sudo apt-get install -y python3-venv python3-dev gcc libffi-dev
 sudo mkdir -p /opt/piled /var/lib/piled
 sudo python3 -m venv /opt/piled/venv
-sudo /opt/piled/venv/bin/pip install "/opt/piled-src[hardware]"   # rpi_ws281x + spidev on arm64
+sudo /opt/piled/venv/bin/pip install "/opt/piled-src[hardware]"   # rpi_ws281x + spidev + Blinka on arm64
+# on Raspberry Pi 5 add the pi5 extra (PIO neopixel driver, rpi_ws281x DMA unsupported):
+# sudo /opt/piled/venv/bin/pip install "/opt/piled-src[hardware,pi5]"
 sudo cp -r backend /opt/piled/
 sudo cp deploy/pileld.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now pileld
@@ -93,10 +96,17 @@ ssh "$PILED_REMOTE_USER@$PILED_REMOTE_HOST" 'journalctl -u piled-dev -f'   # log
 
 ## Hardware wiring
 
-- **Addressable strips (5V)**: data line to a PWM-capable GPIO (12/13/18/19) driven by
-  [rpi_ws281x](https://github.com/jgarff/rpi_ws281x) (PWM/DMA), e.g. GPIO18 for WS2812B.
-  APA102/SK9822 use SPI (`/dev/spidev0.x`). Common GND between Pi and strip; power the strip
-  from a properly rated PSU.
+- **Addressable strips (5V)**: data line to a PWM/PIO-capable GPIO driven by the Adafruit
+  Blinka `neopixel` library — the same stack as the
+  [ANAVI Miracle uHAT examples](https://github.com/AnaviTechnology/anavi-examples/tree/master#anavi-miracle-uhat)
+  (`neopixel.NeoPixel(board.D18, ...)`; the Miracle uHAT DIN is pin 12 = GPIO18). Supported
+  pins: GPIO 10/12/13/18/19/21. On **Raspberry Pi 5** the BCM2712 has no DMA channel usable
+  by rpi_ws281x, so Blinka uses its PIO-based driver (package
+  `Adafruit-Blinka-Raspberry-Pi5-Neopixel`, installed via the `pi5` pip extra); on Pi <= 4
+  Blinka drives rpi_ws281x (PWM/DMA) internally, so one backend covers all Pis. This is the
+  only WS281x backend (`driver: "auto"`/`"neopixel"`; the old direct `rpi_ws281x` driver was
+  removed as redundant). APA102/SK9822 use SPI (`/dev/spidev0.x`). Common GND between Pi and
+  strip; power the strip from a properly rated PSU.
 - **12V/24V analog strips**: driven through MOSFETs on hardware PWM channels via sysfs
   (`/sys/class/pwm`), following the wiring of the
   [Anavi Light pHAT](https://github.com/AnaviTechnology/anavi-docs/blob/main/anavi-light-phat/anavi-light-phat.md)
@@ -141,6 +151,12 @@ Endpoints: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`,
 
 ## API
 
+- Brightness is expressed in **percent, 0–100 %** (100 % = 255 PWM) in `/api/state` and in
+  output/segment configs. The WLED-compatible `/json/*` endpoints keep WLED's 0–255
+  `bri`/`lum` wire scale and are mapped automatically.
+- Segments use 0-based half-open ranges on the wire (`start`/`stop`, WLED-compatible);
+  the web UI shows them 1-based and inclusive (first LED = 1, first segment id = 1, so
+  10 LEDs split in two is `1–5` and `6–10`).
 - REST: `/api/state`, `/api/outputs`, `/api/outputs/{id}/segments`, `/api/effects`,
   `/api/palettes`, `/api/power`, `/api/presets`, `/api/info`, `/api/backup` — see
   `backend/piled/api/routes.py`.

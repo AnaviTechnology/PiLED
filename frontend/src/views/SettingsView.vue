@@ -7,12 +7,17 @@ const s = computed(() => store.s)
 const info = ref<any>(null)
 
 const protocols = ['WS2812B', 'WS2811', 'WS2813', 'SK6812_RGB', 'SK6812_RGBW', 'APA102', 'SK9822', 'WS2801']
+const drivers = [
+  { value: 'auto', label: 'auto (recommended)' },
+  { value: 'neopixel', label: 'Adafruit NeoPixel/Blinka' },
+]
 
 // --- single-strip form ---
 const strip = ref({
   name: 'LED strip',
   type: 'neopixel' as 'neopixel' | 'analog',
   protocol: 'WS2812B',
+  driver: 'auto',
   ledCount: 60,
   dataGpio: 18,
   analogChannels: 3 as 1 | 3,
@@ -40,6 +45,7 @@ async function addStrip() {
       cfg.kind = 'addressable'
       cfg.addressable = {
         protocol: strip.value.protocol,
+        driver: strip.value.driver,
         led_count: strip.value.ledCount,
         data_gpio: strip.value.dataGpio,
         rgbw: strip.value.protocol === 'SK6812_RGBW',
@@ -126,6 +132,7 @@ function stripSummary(o: any): string {
           <td>
             <span class="badge ok" v-if="o.driver.hardware">hw</span>
             <span class="badge sim" v-else>simulated</span>
+            <div class="muted" style="font-size:11px">{{ o.driver.detail }}</div>
           </td>
           <td><button class="btn danger" @click="removeStrip(o)">Remove</button></td>
         </tr>
@@ -148,8 +155,13 @@ function stripSummary(o: any): string {
             </div>
             <div><label>LED count</label><input type="number" v-model.number="strip.ledCount" min="1" style="width: 90px" /></div>
             <div><label>data GPIO</label><input type="number" v-model.number="strip.dataGpio" min="0" max="27" style="width: 80px" /></div>
+            <div><label>driver</label>
+              <select v-model="strip.driver" style="width: 210px">
+                <option v-for="d in drivers" :key="d.value" :value="d.value">{{ d.label }}</option>
+              </select>
+            </div>
           </div>
-          <p class="muted">WS2812B/WS2813/SK6812 on GPIO 12/13/18/19 (PWM/DMA). APA102/SK9822 use SPI0.</p>
+          <p class="muted">WS2812B/WS2813/SK6812 via Adafruit Blinka neopixel on GPIO 10/12/13/18/19/21 (PIO on Pi 5, PWM/DMA on Pi &lt;= 4). APA102/SK9822 use SPI0. ANAVI Miracle uHAT: GPIO18.</p>
         </template>
 
         <template v-else>

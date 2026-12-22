@@ -28,7 +28,7 @@ def post_state(request: Request, patch: dict, _: dict = Depends(current_user)):
     if not clean:
         raise HTTPException(400, "no valid state keys")
     if "brightness" in clean:
-        clean["brightness"] = max(0, min(255, int(clean["brightness"])))
+        clean["brightness"] = max(0, min(100, int(clean["brightness"])))  # 0-100 %
     eng(request).apply_state(clean)
     return eng(request).snapshot()
 
@@ -115,7 +115,7 @@ def add_segment(request: Request, output_id: str, body: dict, _: dict = Depends(
     try:
         seg = Segment(**body)
         segs = eng(request).outputs.get_segments(output_id)
-        seg.id = max([s.id for s in segs], default=-1) + 1
+        seg.id = max([s.id for s in segs], default=0) + 1  # ids are 1-based for users
         segs.append(seg)
         eng(request).outputs.set_segments(output_id, segs)
     except KeyError:

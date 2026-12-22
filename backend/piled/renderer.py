@@ -100,15 +100,21 @@ class Renderer(threading.Thread):
             for seg in segs:
                 if not seg.on:
                     continue
-                tmp = np.zeros((seg.stop - seg.start, ch), dtype=np.float32)
+                # defensive: never write outside the current buffer (e.g. right
+                # after the LED count changed)
+                start = min(seg.start, n)
+                stop = min(seg.stop, n)
+                if start >= stop:
+                    continue
+                tmp = np.zeros((stop - start, ch), dtype=np.float32)
                 eff = get_effect_or_default(seg.effect)
                 eff.render(tmp, self.t, seg.speed, seg.intensity, seg.clean_colors(),
                            self._palette(seg.palette or eng.state.get("palette")))
-                tmp *= seg.brightness / 255.0
+                tmp *= seg.brightness / 100.0  # segment brightness is 0-100 %
                 if seg.reverse:
                     tmp = tmp[::-1]
-                buf[seg.start:seg.stop] = tmp
-            buf *= master * (cfg.brightness / 255.0) * (acfg.max_brightness / 255.0)
+                buf[start:stop] = tmp
+            buf *= master * (cfg.brightness / 100.0) * (acfg.max_brightness / 100.0)
         return buf
 
     def _render_analog(self, rt, on: bool, master: float) -> np.ndarray:
@@ -126,13 +132,13 @@ class Renderer(threading.Thread):
         eff.render(rgb, self.t, eng.state.get("speed", 128), eng.state.get("intensity", 128),
                    colors, self._palette(eng.state.get("palette")))
         vals = color_to_channels(rgb[0], acfg, eng.state.get("kelvin", 4000), eng.state.get("white", 0))
-        return vals * master * (cfg.brightness / 255.0)
+        return vals * master * (cfg.brightness / 100.0)
 
     def render_frame(self) -> None:
         eng = self.engine
         with eng.lock:
             on = bool(eng.state.get("on", True))
-            master = eng.state.get("brightness", 255) / 255.0
+            master = eng.state.get("brightness", 100) / 100.0  # master brightness is 0-100 %
             items = []
             for rt in eng.outputs.list():
                 if rt.config.kind == OutputKind.addressable:

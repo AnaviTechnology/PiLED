@@ -3,12 +3,14 @@ import { get, post, put, del, unauthorized } from './api/client'
 import { connectWs, sendState } from './api/ws'
 
 export interface SegmentState {
+  // brightness is 0-100 %
   id: number; name: string; start: number; stop: number; on: boolean; brightness: number
   colors: number[][]; effect: string; speed: number; intensity: number
   palette: string | null; reverse: boolean; group: number; spacing: number
 }
 
 export interface OutputState {
+  // brightness is 0-100 %
   id: string; name: string; kind: string; enabled: boolean; brightness: number
   start_index: number; length: number; channels: number; config: any
   segments: SegmentState[]
@@ -16,6 +18,7 @@ export interface OutputState {
 }
 
 export interface AppState {
+  // brightness is 0-100 % (100% == 255)
   on: boolean; brightness: number; color: number[]; white: number; kelvin: number
   effect: string; speed: number; intensity: number; palette: string | null
   outputs: OutputState[]; power: any; address_space: any; fps: number; version: string
@@ -71,6 +74,10 @@ export function setState(patch: Record<string, unknown>): void {
   sendState(patch)
   if (store.s) {
     for (const k of Object.keys(patch)) (store.s as any)[k] = (patch as any)[k]
+    // keep ON/OFF and brightness in sync locally too (the server enforces the
+    // same rule: brightness 0% <=> OFF; ON restores the last non-zero brightness)
+    if ('brightness' in patch) (store.s as any).on = Number(patch.brightness) > 0
+    if (patch.on === false) (store.s as any).brightness = 0
   }
 }
 

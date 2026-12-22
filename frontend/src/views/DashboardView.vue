@@ -38,8 +38,8 @@ function onRgb(i: number, ev: Event) {
           {{ s.on ? 'ON' : 'OFF' }}
         </button>
         <div style="flex:1; min-width:200px">
-          <label>Brightness {{ s.brightness }}</label>
-          <input type="range" min="0" max="255" :value="s.brightness" @input="setState({ brightness: +($event.target as HTMLInputElement).value })" />
+          <label>Brightness {{ s.brightness }}%</label>
+          <input type="range" min="0" max="100" :value="s.brightness" @input="setState({ brightness: +($event.target as HTMLInputElement).value })" />
         </div>
       </div>
     </div>

@@ -31,7 +31,7 @@ class Engine:
         self.power_info = LimitResult.empty(self.power_settings)
         self.state: dict = {
             "on": True,
-            "brightness": 255,
+            "brightness": 100,  # 0-100 % (100% == 255)
             "color": [0, 128, 0],
             "white": 0,
             "kelvin": 4000,
@@ -40,6 +40,8 @@ class Engine:
             "intensity": 128,
             "palette": None,
         }
+        # last non-zero brightness, restored when turning the output back ON
+        self.last_brightness: int = 100
         self.presets = PresetManager(self)
         self.renderer: Renderer | None = None
 
@@ -82,10 +84,36 @@ class Engine:
             self.limiter.update_settings(ps)
             self.store.set_setting("power", ps.model_dump(mode="json"))
 
+    def _apply_on_brightness(self, patch: dict) -> None:
+        """Keep `on` and `brightness` in sync: brightness 0% <=> OFF.
+
+        - pressing OFF remembers the current brightness and sets brightness to 0%
+        - pressing ON restores the remembered brightness
+        - setting the slider to 0% switches OFF; any value > 0% switches ON
+        """
+        st = self.state
+        bri = max(0, min(100, int(st.get("brightness", 100))))
+        if "on" in patch and not patch["on"]:
+            if bri > 0:
+                self.last_brightness = bri
+            bri = 0
+        elif "on" in patch and patch["on"] and bri == 0:
+            bri = self.last_brightness
+        if "brightness" in patch:
+            new = max(0, min(100, int(patch["brightness"])))  # 0-100 % (100% == 255)
+            if new > 0:
+                self.last_brightness = new
+            elif bri > 0:
+                self.last_brightness = bri
+            bri = new
+        st["brightness"] = bri
+        st["on"] = bri > 0
+
     def apply_state(self, patch: dict) -> None:
         with self.lock:
+            self._apply_on_brightness(patch)
             for key in _STATE_KEYS:
-                if key in patch:
+                if key in patch and key not in ("on", "brightness"):
                     self.state[key] = patch[key]
             col = None
             if isinstance(patch.get("color"), (list, tuple)) and len(patch["color"]) >= 3:

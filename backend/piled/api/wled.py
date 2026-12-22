@@ -14,6 +14,16 @@ def eng(request: Request):
     return request.app.state.engine
 
 
+def _bri_out(pct) -> int:
+    """Internal brightness 0-100 % -> WLED wire format 0-255 (100% == 255)."""
+    return max(0, min(255, round(int(pct) * 255 / 100)))
+
+
+def _bri_in(bri) -> int:
+    """WLED wire brightness 0-255 -> internal 0-100 %."""
+    return max(0, min(100, round(int(bri) * 100 / 255)))
+
+
 def _wled_segments(snap: dict) -> list[dict]:
     segs = []
     sid = 0
@@ -24,7 +34,7 @@ def _wled_segments(snap: dict) -> list[dict]:
         stored = o["segments"]
         if not stored:
             stored = [{
-                "id": 0, "start": 0, "stop": o["length"], "on": True, "brightness": o["brightness"],
+                "id": 0, "start": 0, "stop": o["length"], "on": True, "brightness": o.get("brightness", 100),
                 "colors": [snap["color"], [0, 0, 0], [0, 0, 0]], "effect": snap["effect"],
                 "speed": snap["speed"], "intensity": snap["intensity"], "palette": snap["palette"],
                 "reverse": False, "group": 1, "spacing": 0, "name": "All",
@@ -37,7 +47,7 @@ def _wled_segments(snap: dict) -> list[dict]:
                 "grp": s.get("group", 1),
                 "spc": s.get("spacing", 0),
                 "rev": bool(s.get("reverse", False)),
-                "bri": s.get("brightness", 255),
+                "bri": _bri_out(s.get("brightness", 100)),
                 "on": bool(s.get("on", True)),
                 "col": [list(c) for c in s.get("colors", [[255, 255, 255]])][:3],
                 "fx": s.get("effect", "solid"),
@@ -55,7 +65,7 @@ def wled_get_state(request: Request, _: dict = Depends(current_user)):
     total_leds = sum(o["length"] for o in snap["outputs"] if o["kind"] == "addressable")
     return {
         "on": snap["on"],
-        "bri": snap["brightness"],
+        "bri": _bri_out(snap["brightness"]),
         "col": [list(snap["color"])],
         "seg": _wled_segments(snap),
         "fx": snap["effect"],
@@ -73,7 +83,7 @@ def wled_post_state(request: Request, body: dict, _: dict = Depends(current_user
     if "on" in body:
         patch["on"] = bool(body["on"])
     if "bri" in body:
-        patch["brightness"] = max(0, min(255, int(body["bri"])))
+        patch["brightness"] = _bri_in(body["bri"])  # WLED 0-255 -> internal 0-100 %
     if "col" in body and body["col"]:
         c = body["col"][0]
         patch["color"] = [max(0, min(255, int(v))) for v in (list(c) + [0, 0, 0])[:3]]
@@ -109,7 +119,7 @@ def _apply_wled_segment(e, sp: dict) -> None:
                     c = sp["col"][0]
                     seg.colors[0] = [max(0, min(255, int(v))) for v in (list(c) + [0, 0, 0])[:3]]
                 if "bri" in sp:
-                    seg.brightness = max(0, min(255, int(sp["bri"])))
+                    seg.brightness = _bri_in(sp["bri"])
                 if "fx" in sp:
                     seg.effect = str(sp["fx"])
                 if "sx" in sp:
@@ -164,7 +174,7 @@ def wled_cfg(request: Request, _: dict = Depends(current_user)):
         "led": {
             "count": sum(o["length"] for o in snap["outputs"] if o["kind"] == "addressable"),
             "maxpwr": snap["power"]["max_ma"],
-            "lum": snap["brightness"],
+            "lum": _bri_out(snap["brightness"]),
         },
         "out": [{"id": o["id"], "name": o["name"], "kind": o["kind"]} for o in snap["outputs"]],
     }

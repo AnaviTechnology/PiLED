@@ -3,7 +3,16 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def normalize_brightness(v) -> int:
+    """Brightness is user-facing 0-100 percent (100% == 255 PWM). Legacy stored
+    values on the 0-255 scale (>100) are converted automatically."""
+    v = int(v)
+    if v > 100:
+        v = round(v * 100 / 255)
+    return max(0, min(100, v))
 
 
 class OutputKind(str, Enum):
@@ -39,6 +48,19 @@ class ColorOrder(str, Enum):
     BGR = "BGR"
 
 
+class DriverBackend(str, Enum):
+    """Hardware backend for addressable (WS281x-family) strips.
+
+    Only the Adafruit Blinka neopixel backend is used: PIO-based on
+    Raspberry Pi 5, and on Pi <= 4 Blinka drives rpi_ws281x (PWM/DMA)
+    internally. The former direct rpi_ws281x driver was removed as
+    redundant; a stored "ws281x" value is mapped to "auto".
+    """
+
+    AUTO = "auto"
+    NEOPIXEL = "neopixel"
+
+
 CHANNEL_COUNTS = {"single": 1, "cct": 2, "rgb": 3, "rgbw": 4, "rgbcct": 5}
 CHANNEL_NAMES = {
     "single": ["w"],
@@ -53,6 +75,16 @@ class AddressableConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     protocol: LedProtocol = LedProtocol.WS2812B
+    driver: DriverBackend = DriverBackend.AUTO
+
+    @field_validator("driver", mode="before")
+    @classmethod
+    def _driver(cls, v):
+        # legacy direct-rpi_ws281x backend was removed; Blinka neopixel covers it
+        if isinstance(v, str) and v.lower() == "ws281x":
+            return DriverBackend.AUTO
+        return v
+
     led_count: int = Field(default=30, ge=1, le=16384)
     data_gpio: int = 18
     clock_gpio: Optional[int] = None
@@ -61,7 +93,13 @@ class AddressableConfig(BaseModel):
     frequency: int = Field(default=800_000, ge=400_000, le=20_000_000)
     reverse: bool = False
     offset: int = Field(default=0, ge=0)
-    max_brightness: int = Field(default=255, ge=1, le=255)
+    # hardware brightness cap, 0-100 % (100% == 255 PWM duty)
+    max_brightness: int = Field(default=100, ge=0, le=100)
+
+    @field_validator("max_brightness", mode="before")
+    @classmethod
+    def _max_brightness_pct(cls, v):
+        return normalize_brightness(v)
     voltage: int = Field(default=5, ge=1, le=24)
     ma_per_led: float = Field(default=60.0, gt=0)
     idle_ma: float = Field(default=1.0, ge=0)
@@ -106,7 +144,13 @@ class OutputConfig(BaseModel):
     kind: OutputKind = OutputKind.addressable
     enabled: bool = True
     start_index: int = Field(default=0, ge=0)
-    brightness: int = Field(default=255, ge=0, le=255)
+    # 0-100 % (100% == 255)
+    brightness: int = Field(default=100, ge=0, le=100)
+
+    @field_validator("brightness", mode="before")
+    @classmethod
+    def _brightness_pct(cls, v):
+        return normalize_brightness(v)
     addressable: Optional[AddressableConfig] = None
     analog: Optional[AnalogConfig] = None
     power: OutputPowerConfig = Field(default_factory=OutputPowerConfig)
@@ -138,7 +182,14 @@ class Segment(BaseModel):
     start: int = Field(default=0, ge=0)
     stop: int = Field(default=0, ge=0)
     on: bool = True
-    brightness: int = Field(default=255, ge=0, le=255)
+    # 0-100 % (100% == 255)
+    brightness: int = Field(default=100, ge=0, le=100)
+
+    @field_validator("brightness", mode="before")
+    @classmethod
+    def _brightness_pct(cls, v):
+        return normalize_brightness(v)
+
     colors: list[list[int]] = Field(default_factory=lambda: [[0, 128, 0], [0, 0, 0], [0, 0, 0]])
     effect: str = "solid"
     speed: int = Field(default=128, ge=0, le=255)
