@@ -141,6 +141,16 @@ def test_segments_api(client):
     assert r.status_code == 200
 
 
+def test_segment_ids_start_at_1(client):
+    client.post("/api/outputs", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 10},
+    })
+    r = client.post("/api/outputs/s/segments", json={"start": 0, "stop": 5})
+    assert r.status_code == 200 and r.json()["id"] == 1
+    r = client.post("/api/outputs/s/segments", json={"start": 5, "stop": 10})
+    assert r.status_code == 200 and r.json()["id"] == 2
+
+
 def test_effects_and_palettes(client):
     r = client.get("/api/effects")
     assert r.status_code == 200
