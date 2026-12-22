@@ -76,7 +76,9 @@ async function removeStrip(o: any) {
   await deleteOutput(o.id)
 }
 
-const powerForm = ref<any>({ limiter_enabled: true, max_psu_ma: 10000, per_output_enabled: false, safety_reserve_ma: 0, refresh_hz: 10 })
+// initial shape only; real values (incl. max PSU default) come from the
+// backend via GET /api/power in onMounted, so the default lives in one place
+const powerForm = ref<any>({ limiter_enabled: true })
 
 async function savePower() {
   await setPowerSettings(powerForm.value)

@@ -1,6 +1,14 @@
 import numpy as np
 
-from piled.models import AddressableConfig, AnalogConfig, ChannelType, OutputConfig, OutputKind, PowerSettings
+from piled.models import (
+    DEFAULT_MAX_PSU_MA,
+    AddressableConfig,
+    AnalogConfig,
+    ChannelType,
+    OutputConfig,
+    OutputKind,
+    PowerSettings,
+)
 from piled.power import PowerLimiter
 
 
@@ -9,6 +17,10 @@ def addr_output(n=100, **kw):
         id="o1", name="strip", kind=OutputKind.addressable,
         addressable=AddressableConfig(led_count=n, **kw),
     )
+
+
+def test_default_psu_budget_uses_constant():
+    assert PowerSettings().max_psu_ma == DEFAULT_MAX_PSU_MA
 
 
 def test_addressable_full_white_estimate():

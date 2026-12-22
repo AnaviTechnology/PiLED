@@ -129,11 +129,15 @@ class AnalogConfig(BaseModel):
     )
 
 
+# Default per-output current budget: 2 A (separate knob from the PSU budget).
+DEFAULT_OUTPUT_MAX_MA = 2000.0
+
+
 class OutputPowerConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     limiter_enabled: bool = True
-    max_ma: float = Field(default=2000.0, gt=0)
+    max_ma: float = Field(default=DEFAULT_OUTPUT_MAX_MA, gt=0)
 
 
 class OutputConfig(BaseModel):
@@ -209,11 +213,16 @@ class Segment(BaseModel):
         return out
 
 
+# Default PSU budget for the automatic current limiter: 2 A.
+# Single source of truth for the default max PSU current (API + tests).
+DEFAULT_MAX_PSU_MA = 2000.0
+
+
 class PowerSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     limiter_enabled: bool = True
-    max_psu_ma: float = Field(default=10_000.0, gt=0)
+    max_psu_ma: float = Field(default=DEFAULT_MAX_PSU_MA, gt=0)
     per_output_enabled: bool = False
     safety_reserve_ma: float = Field(default=0.0, ge=0)
     refresh_hz: float = Field(default=10.0, gt=0)
