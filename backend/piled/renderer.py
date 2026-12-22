@@ -100,14 +100,20 @@ class Renderer(threading.Thread):
             for seg in segs:
                 if not seg.on:
                     continue
-                tmp = np.zeros((seg.stop - seg.start, ch), dtype=np.float32)
+                # defensive: never write outside the current buffer (e.g. right
+                # after the LED count changed)
+                start = min(seg.start, n)
+                stop = min(seg.stop, n)
+                if start >= stop:
+                    continue
+                tmp = np.zeros((stop - start, ch), dtype=np.float32)
                 eff = get_effect_or_default(seg.effect)
                 eff.render(tmp, self.t, seg.speed, seg.intensity, seg.clean_colors(),
                            self._palette(seg.palette or eng.state.get("palette")))
                 tmp *= seg.brightness / 100.0  # segment brightness is 0-100 %
                 if seg.reverse:
                     tmp = tmp[::-1]
-                buf[seg.start:seg.stop] = tmp
+                buf[start:stop] = tmp
             buf *= master * (cfg.brightness / 100.0) * (acfg.max_brightness / 100.0)
         return buf
 

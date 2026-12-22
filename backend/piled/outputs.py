@@ -27,8 +27,29 @@ class OutputManager:
             for data in self.store.list_outputs():
                 cfg = OutputConfig(**data)
                 driver = create_driver(cfg, self.simulate)
-                segs = [Segment(**s) for s in self.store.get_segments(cfg.id)]
+                segs = self._fit_segments(cfg, [Segment(**s) for s in self.store.get_segments(cfg.id)])
                 self._outputs[cfg.id] = OutputRuntime(cfg, driver, segs)
+
+    def _fit_segments(self, config: OutputConfig, segments: list[Segment]) -> list[Segment]:
+        """Clamp segments into the output's current address range (e.g. after the
+        LED count changed) and drop ones that became empty or overlap."""
+        if config.kind != OutputKind.addressable:
+            return []
+        n = config.length
+        fitted: list[Segment] = []
+        occupied: list[tuple[int, int]] = []
+        for s in sorted(segments, key=lambda x: x.start):
+            if n <= 0:
+                break
+            start = max(0, min(s.start, n - 1))
+            stop = min(s.stop, n)
+            if start >= stop:
+                continue
+            if any(start < b and a < stop for a, b in occupied):
+                continue
+            occupied.append((start, stop))
+            fitted.append(s.model_copy(update={"start": start, "stop": stop}))
+        return fitted
 
     def _check_overlap(self, start: int, length: int, ignore_id: str | None = None) -> None:
         for oid, rt in self._outputs.items():
@@ -72,9 +93,12 @@ class OutputManager:
                 driver = create_driver(config, self.simulate)
             else:
                 driver = old.driver
-            rt = OutputRuntime(config, driver, old.segments)
+            # LED count may have changed: clamp segments into the new range
+            segments = self._fit_segments(config, old.segments)
+            rt = OutputRuntime(config, driver, segments)
             self._outputs[config.id] = rt
             self.store.upsert_output(config.model_dump(mode="json"))
+            self.store.set_segments(config.id, [s.model_dump(mode="json") for s in segments])
             return rt
 
     def remove(self, output_id: str) -> None:

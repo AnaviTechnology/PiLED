@@ -61,6 +61,28 @@ def test_on_off_coupled_to_brightness(client):
     assert st["on"] is True and st["bri"] == 178  # 70 % -> round(70*255/100)
 
 
+def test_shrink_led_count_clamps_segments_and_keeps_rendering(client):
+    client.post("/api/outputs", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 10},
+    })
+    client.put("/api/outputs/s/segments", json={"segments": [
+        {"id": 0, "start": 0, "stop": 10, "effect": "rainbow"},
+    ]})
+    client.post("/api/state", json={"on": True, "brightness": 100})
+    time.sleep(0.2)
+    r = client.put("/api/outputs/s", json={
+        "id": "s", "kind": "addressable", "addressable": {"led_count": 5},
+    })
+    assert r.status_code == 200, r.text
+    assert client.get("/api/outputs").json()["outputs"][0]["length"] == 5
+    # the stored segment is clamped to the new length and persisted
+    segs = client.get("/api/outputs/s/segments").json()["segments"]
+    assert segs[0]["stop"] == 5
+    time.sleep(0.4)
+    # renderer must not crash on the shrunken output
+    assert client.get("/api/info").json()["errors"] == []
+
+
 def test_brightness_percent_scale_and_legacy_migration(client):
     # state brightness is 0-100 % (100% == 255)
     r = client.post("/api/state", json={"brightness": 42})

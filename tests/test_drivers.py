@@ -163,3 +163,22 @@ def test_legacy_ws281x_driver_value_maps_to_auto():
     assert out.addressable.driver == DriverBackend.AUTO
     # without Blinka installed this falls back to simulated
     assert isinstance(create_driver(out, simulate=False), SimulatedDriver)
+def test_neopixel_releases_pi5_pio_on_init_and_shutdown(monkeypatch):
+    calls = []
+    fake_pi5 = types.ModuleType("adafruit_raspberry_pi5_neopixel_write")
+    fake_pi5.free_pio = lambda: calls.append("free_pio")
+    monkeypatch.setitem(sys.modules, "adafruit_raspberry_pi5_neopixel_write", fake_pi5)
+    _fake_blinka(monkeypatch)
+    from piled.drivers.neopixel import NeoPixelDriver
+
+    out = OutputConfig(
+        id="p", kind=OutputKind.addressable,
+        addressable=AddressableConfig(led_count=4, data_gpio=18, driver=DriverBackend.NEOPIXEL),
+    )
+    d = NeoPixelDriver(out)
+    d.init()
+    d.write(np.zeros((4, 3), dtype=np.uint8))
+    d.shutdown()
+    # free_pio() must be called on init and on shutdown, so that re-creating
+    # the driver on the same pin re-muxes the pad to PIO (Pi 5)
+    assert calls == ["free_pio", "free_pio"]
