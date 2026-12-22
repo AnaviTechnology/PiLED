@@ -37,7 +37,14 @@ def _fake_blinka(monkeypatch):
             self.deinited = True
 
         def __setitem__(self, i, value):
-            self.buf[i] = tuple(value)
+            if isinstance(i, slice):
+                rng = range(*i.indices(self.n))
+                vals = list(value)
+                assert len(vals) == len(rng)
+                for j, v in zip(rng, vals):
+                    self.buf[j] = tuple(v)
+            else:
+                self.buf[i] = tuple(value)
 
         def __getitem__(self, i):
             return self.buf[i]
@@ -154,15 +161,19 @@ def test_neopixel_rejects_unsupported_gpio(monkeypatch):
     assert isinstance(create_driver(out, simulate=False), SimulatedDriver)
 
 
-def test_legacy_ws281x_driver_value_maps_to_auto():
-    # the direct rpi_ws281x backend was removed; Blinka neopixel covers it
+def test_neopixel_offset_is_clamped(monkeypatch):
+    _fake_blinka(monkeypatch)
     out = OutputConfig(
-        id="w", kind=OutputKind.addressable,
-        addressable=AddressableConfig(led_count=4, data_gpio=18, driver="ws281x"),
+        id="o", kind=OutputKind.addressable,
+        addressable=AddressableConfig(led_count=4, data_gpio=18, offset=10,
+                                       driver=DriverBackend.NEOPIXEL),
     )
-    assert out.addressable.driver == DriverBackend.AUTO
-    # without Blinka installed this falls back to simulated
-    assert isinstance(create_driver(out, simulate=False), SimulatedDriver)
+    d = create_driver(out, simulate=False)
+    d.write(np.full((4, 3), 200, dtype=np.uint8))  # offset 10 must not write out of range
+    assert d._pixels.buf[0] == (200, 200, 200)
+    assert d._pixels.buf[3] == (200, 200, 200)
+
+
 def test_neopixel_releases_pi5_pio_on_init_and_shutdown(monkeypatch):
     calls = []
     fake_pi5 = types.ModuleType("adafruit_raspberry_pi5_neopixel_write")
@@ -182,3 +193,14 @@ def test_neopixel_releases_pi5_pio_on_init_and_shutdown(monkeypatch):
     # free_pio() must be called on init and on shutdown, so that re-creating
     # the driver on the same pin re-muxes the pad to PIO (Pi 5)
     assert calls == ["free_pio", "free_pio"]
+
+
+def test_legacy_ws281x_driver_value_maps_to_auto():
+    # the direct rpi_ws281x backend was removed; Blinka neopixel covers it
+    out = OutputConfig(
+        id="w", kind=OutputKind.addressable,
+        addressable=AddressableConfig(led_count=4, data_gpio=18, driver="ws281x"),
+    )
+    assert out.addressable.driver == DriverBackend.AUTO
+    # without Blinka installed this falls back to simulated
+    assert isinstance(create_driver(out, simulate=False), SimulatedDriver)

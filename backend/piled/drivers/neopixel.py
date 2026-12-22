@@ -137,11 +137,14 @@ class NeoPixelDriver(LedDriver):
                 raise DriverUnavailable("driver not initialized")
             frame = np.asarray(frame, dtype=np.uint8)
             n = min(frame.shape[0], self._cfg.led_count)
-            off = self._cfg.offset
             ch = self._channels
-            for i in range(n):
-                j = n - 1 - i if self._cfg.reverse else i
-                self._pixels[i + off] = tuple(int(v) for v in frame[j][:ch])
+            vals = frame[:n, :ch]
+            if self._cfg.reverse:
+                vals = vals[::-1]
+            # clamp the offset so we never write past the end of the strip
+            off = min(self._cfg.offset, max(0, self._cfg.led_count - n))
+            # one bulk slice assignment instead of a per-pixel Python loop
+            self._pixels[off:off + n] = [tuple(row) for row in vals.tolist()]
             self._pixels.show()
 
     def status(self) -> DriverStatus:

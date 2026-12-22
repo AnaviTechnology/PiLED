@@ -182,6 +182,6 @@ it is served by the backend at `/` in production.
 
 Phases 1–3 + API skeleton are implemented: architecture, drivers (hardware + simulated),
 Docker/systemd deployment, rendering engine, colour/brightness management, maximum PSU current
-limiter (addressable **and** analog), segments, 18 builtin effects, presets, REST/WS/WLED API.
+limiter (addressable **and** analog), segments, 21 builtin effects, presets, REST/WS/WLED API.
 Next: playlists & transitions (6), USB audio + music-reactive effects (7), sync/MQTT/E1.31 (9),
 auth & mDNS (10).

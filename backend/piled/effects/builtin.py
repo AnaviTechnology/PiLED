@@ -114,17 +114,47 @@ class Scanner(Effect):
         _white_extract(buf)
 
 
-class Chase(Effect):
-    meta = EffectMeta("chase", "Chase", "Three-pixel chase")
+class _ChaseBase(Effect):
+    width = 3
+    rainbow = False
 
     def render(self, buf, t, speed, intensity, colors, palette):
         n = buf.shape[0]
         c2 = np.array(colors[1] if len(colors) > 1 else [0, 0, 0], dtype=np.float32) * 0.2
         buf[:] = c2
         pos = int((t * self.rate(speed) * n) % n)
-        for k in range(3):
-            buf[(pos + k) % n] = colors[0]
+        for k in range(self.width):
+            idx = (pos + k) % n
+            if self.rainbow:
+                # hue follows the Rainbow effect: by position + time
+                h = ((pos + k) / max(n - 1, 1) + t * self.rate(speed) * 0.2) % 1.0
+                buf[idx, 0:3] = hsv_to_rgb_array(np.array([h]), 1.0, 1.0)[0]
+            else:
+                buf[idx] = colors[0]
         _white_extract(buf)
+
+
+class Chase(_ChaseBase):
+    # id "chase" kept for backwards compatibility with stored segments/presets
+    meta = EffectMeta("chase", "Chase 3", "Three-pixel chase")
+    width = 3
+
+
+class Chase1(_ChaseBase):
+    meta = EffectMeta("chase_1", "Chase 1", "Single-pixel chase")
+    width = 1
+
+
+class Chase1Rainbow(_ChaseBase):
+    meta = EffectMeta("chase_1_rainbow", "Chase 1 Rainbow", "Single-pixel chase, rainbow colour")
+    width = 1
+    rainbow = True
+
+
+class Chase3Rainbow(_ChaseBase):
+    meta = EffectMeta("chase_3_rainbow", "Chase 3 Rainbow", "Three-pixel chase, rainbow colours")
+    width = 3
+    rainbow = True
 
 
 class TheatreChase(Effect):
@@ -246,5 +276,6 @@ class Gradient(Effect):
 
 ALL_EFFECT_CLASSES = [
     Solid, Rainbow, RainbowCycle, Breathing, Fade, Blink, Strobe, ColorWipe, Scanner,
-    Chase, TheatreChase, Twinkle, Sparkle, Fire, Meteor, Comet, RunningLights, Gradient,
+    Chase, Chase1, Chase1Rainbow, Chase3Rainbow, TheatreChase, Twinkle, Sparkle, Fire,
+    Meteor, Comet, RunningLights, Gradient,
 ]
