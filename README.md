@@ -61,6 +61,36 @@ journalctl -u pileld -f
 
 The service auto-restarts on failure, logs to journald and turns the LEDs off on stop.
 
+## Development on a remote Linux host over SSH
+
+Deploy the repo to any Linux machine (e.g. a Raspberry Pi) and run it from the
+user's home directory as a systemd service:
+
+```bash
+# one-time bootstrap (reads the remote sudo password once from
+# $PILED_REMOTE_PASS or ~/.piled-remote-pass, then expects SSH key auth):
+export PILED_REMOTE_HOST=192.168.5.108 PILED_REMOTE_USER=leon   # any Linux host
+PILED_REMOTE_PASS=... ./deploy/setup-remote-dev.sh
+# web UI + API: http://192.168.5.108:8080  (default login admin/admin)
+```
+
+This copies the repo (including `.git`) to `$PILED_REMOTE_DIR` (default
+`~/piled`) on the remote, builds the frontend, creates a venv with `.[hardware]`,
+installs the `piled-dev` systemd unit (from `deploy/pileld-dev.service`, paths
+substituted) and grants passwordless `sudo systemctl restart piled-dev`.
+The only hardware-specific part is auto-detected on the remote: on a Raspberry
+Pi 5 the `pi5` extra (PIO neopixel driver) is installed as well.
+
+Daily dev loop — every change lands back in this repo on your PC:
+
+```bash
+./deploy/sync-to-remote.sh      # push local changes to the remote + restart piled-dev
+./deploy/sync-from-remote.sh    # pull remote-side changes back, then commit here
+git fetch remote && git merge remote/main   # or fetch commits made on the remote
+                                # (git remote add remote ssh://user@host$HOME/piled)
+ssh "$PILED_REMOTE_USER@$PILED_REMOTE_HOST" 'journalctl -u piled-dev -f'   # logs
+```
+
 ## Hardware wiring
 
 - **Addressable strips (5V)**: data line to a PWM-capable GPIO (12/13/18/19) driven by
