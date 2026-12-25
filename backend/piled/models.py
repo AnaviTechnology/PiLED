@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from enum import Enum
 from typing import Optional
 
@@ -226,6 +227,21 @@ class PowerSettings(BaseModel):
     per_output_enabled: bool = False
     safety_reserve_ma: float = Field(default=0.0, ge=0)
     refresh_hz: float = Field(default=10.0, gt=0)
+
+
+class WledSettings(BaseModel):
+    """WLED API emulation (Home Assistant). It needs no login, like WLED."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    enabled: bool = True
+    # IP addresses or networks allowed to use it; empty means any
+    allowed_ips: list[str] = Field(default_factory=list)
+
+    @field_validator("allowed_ips")
+    @classmethod
+    def _networks(cls, v):
+        return [str(ipaddress.ip_network(a.strip(), strict=False)) for a in v if a.strip()]
 
 
 class Preset(BaseModel):

@@ -4,7 +4,7 @@ let cb: ((msg: any) => void) | null = null
 export function connectWs(onMessage: (msg: any) => void): void {
   cb = onMessage
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-  const url = `${proto}://${location.host}/ws`
+  const url = `${proto}://${location.host}/ws?client=piled`
   ws = new WebSocket(url)
   ws.onmessage = (ev) => {
     try { cb && cb(JSON.parse(ev.data)) } catch { /* ignore */ }

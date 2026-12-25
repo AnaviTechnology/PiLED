@@ -17,6 +17,8 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("PILED_DATA_DIR", "data")))
     host: str = os.environ.get("PILED_HOST", "0.0.0.0")
     port: int = int(os.environ.get("PILED_PORT", "8080"))
+    # second port for the WLED API, 0 disables it
+    wled_port: int = int(os.environ.get("PILED_WLED_PORT", "80"))
     fps: int = int(os.environ.get("PILED_FPS", "40"))
     simulate: bool = field(default_factory=lambda: _env_bool("PILED_SIMULATE", False))
     enable_renderer: bool = field(default_factory=lambda: _env_bool("PILED_RENDER", True))

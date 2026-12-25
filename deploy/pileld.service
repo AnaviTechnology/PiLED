@@ -9,6 +9,8 @@ WorkingDirectory=/opt/piled
 Environment=PILED_DATA_DIR=/var/lib/piled
 Environment=PILED_HOST=0.0.0.0
 Environment=PILED_PORT=8080
+# WLED API for Home Assistant
+Environment=PILED_WLED_PORT=80
 ExecStart=/opt/piled/venv/bin/python -m piled
 Restart=always
 RestartSec=5

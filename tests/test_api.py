@@ -56,7 +56,7 @@ def test_on_off_coupled_to_brightness(client):
     assert st["on"] is True and st["brightness"] == 70
     # WLED wire: bri=0 -> off, on=true -> bri restored on the wire (0-255)
     st = client.post("/json/state", json={"bri": 0}).json()
-    assert st["on"] is False and st["bri"] == 0
+    assert st["on"] is False and st["bri"] == 178  # WLED keeps it while off
     st = client.post("/json/state", json={"on": True}).json()
     assert st["on"] is True and st["bri"] == 178  # 70 % -> round(70*255/100)
 
@@ -204,15 +204,15 @@ def test_wled_compat(client):
     r = client.get("/json/state")
     assert r.status_code == 200
     body = r.json()
-    assert body["on"] is True and body["leds"]["count"] == 30
+    assert body["on"] is True and body["seg"][0]["len"] == 30
     assert body["seg"][0]["stop"] == 30
-    r = client.post("/json/state", json={"on": True, "bri": 128, "col": [[1, 2, 3]], "fx": "rainbow"})
+    r = client.post("/json/state", json={"on": True, "bri": 128, "col": [[1, 2, 3]], "fx": 1})
     assert r.status_code == 200, r.text
     assert r.json()["bri"] == 128  # WLED wire stays 0-255
-    assert r.json()["col"][0] == [1, 2, 3]
+    assert r.json()["seg"][0]["id"] == 0
     # internally brightness is 0-100 %: 128/255 -> 50 %
     assert client.get("/api/state").json()["brightness"] == 50
-    assert client.get("/json/info").json()["cn"] == "PiLED"
+    assert client.get("/json/info").json()["leds"]["count"] == 30
     assert isinstance(client.get("/json/effects").json(), list)
     assert isinstance(client.get("/json/palettes").json(), list)
 

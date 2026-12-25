@@ -65,4 +65,5 @@ class PresetManager:
                     eng.store.upsert_output(rt.config.model_dump(mode="json"))
                 if od.get("segments"):
                     eng.outputs.set_segments(oid, [Segment(**s) for s in od["segments"]])
+            eng.current_preset = preset_id
         return p

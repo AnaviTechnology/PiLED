@@ -31,14 +31,14 @@ def test_unauthenticated_blocked(app):
         assert c.get("/api/state").status_code == 401
         assert c.post("/api/state", json={"brightness": 5}).status_code == 401
         assert c.post("/api/outputs", json={"id": "x"}).status_code == 401
-        assert c.get("/json/state").status_code == 401
+        assert c.get("/json/state").status_code == 200  # WLED API, no login
         assert c.get("/api/auth/settings").status_code == 401
 
 
 def test_ws_requires_auth(app):
     with TestClient(app) as c:
         with pytest.raises(WebSocketDisconnect) as exc:
-            with c.websocket_connect("/ws") as ws:
+            with c.websocket_connect("/ws?client=piled") as ws:
                 ws.receive_json()
         assert exc.value.code == 4401
 

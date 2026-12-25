@@ -16,6 +16,7 @@ dependencies = [
     "numpy>=1.26",
     "psutil>=5.9",
     "bcrypt>=4.1",
+    "zeroconf>=0.130",
 ]
 
 [project.optional-dependencies]

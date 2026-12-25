@@ -26,7 +26,7 @@ COPY --from=deps /install /usr/local
 COPY --from=frontend-build /build/dist /app/static
 RUN mkdir -p /data
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8080 80
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3).status == 200 else 1)"

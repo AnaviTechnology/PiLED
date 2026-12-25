@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { store, createOutput, deleteOutput, setPowerSettings, refresh } from '../store'
-import { get, post } from '../api/client'
+import { get, post, put } from '../api/client'
 
 const s = computed(() => store.s)
 const info = ref<any>(null)
@@ -85,6 +85,25 @@ async function savePower() {
   await refresh()
 }
 
+// WLED API used by Home Assistant (AI-generated)
+const wledForm = ref({ enabled: true, allowed: '' })
+const wledMsg = ref('')
+
+function showWled(w: any) {
+  wledForm.value = { enabled: w.enabled, allowed: w.allowed_ips.join(', ') }
+}
+
+async function saveWled() {
+  wledMsg.value = ''
+  try {
+    const allowed_ips = wledForm.value.allowed.split(',').map((a) => a.trim()).filter(Boolean)
+    showWled(await put('/api/wled/settings', { enabled: wledForm.value.enabled, allowed_ips }))
+    wledMsg.value = 'Saved'
+  } catch (e: any) {
+    wledMsg.value = e.message
+  }
+}
+
 async function downloadBackup() {
   const data = await get('/api/backup')
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -105,6 +124,8 @@ onMounted(async () => {
   info.value = await get('/api/info').catch(() => null)
   const p = await get('/api/power').catch(() => null)
   if (p) powerForm.value = p.settings
+  const w = await get('/api/wled/settings').catch(() => null)
+  if (w) showWled(w)
   pwmHw.value = await get('/api/hardware/pwm').catch(() => ({ available: false, chips: [], gpio_map: [] }))
 })
 
@@ -199,6 +220,17 @@ function stripSummary(o: any): string {
         <div><label><input type="checkbox" v-model="powerForm.per_output_enabled" /> per-output budgets</label></div>
         <div><label>safety reserve (mA)</label><input type="number" v-model.number="powerForm.safety_reserve_ma" style="width:110px" /></div>
         <button class="btn primary" @click="savePower">Save</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Home Assistant (WLED API)</h2>
+      <p class="muted">PiLED shows up in Home Assistant as a WLED device. This API needs no login, so anyone allowed here can control the LEDs.</p>
+      <div class="row" style="align-items:flex-end">
+        <div><label><input type="checkbox" v-model="wledForm.enabled" /> enabled</label></div>
+        <div><label>allowed IP addresses (empty = any)</label><input type="text" v-model="wledForm.allowed" style="width:260px" /></div>
+        <button class="btn primary" @click="saveWled">Save</button>
+        <span class="muted">{{ wledMsg }}</span>
       </div>
     </div>
 

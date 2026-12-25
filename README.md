@@ -64,6 +64,20 @@ journalctl -u pileld -f
 
 The service auto-restarts on failure, logs to journald and turns the LEDs off on stop.
 
+## Home Assistant
+
+PiLED emulates the [WLED](https://kno.wled.ge/) JSON API, so the built-in WLED
+integration of Home Assistant works with it. PiLED announces itself over mDNS:
+open **Settings → Devices & services** and add the discovered *PiLED* device (or
+add the WLED integration by IP address). Both must be on the same network.
+
+- The WLED API is served on port 80 (`PILED_WLED_PORT`, `0` disables it).
+- Like WLED it needs **no login**. Disable it or limit it to certain IP
+  addresses under *Settings → Home Assistant (WLED API)*.
+- Supported: on/off, brightness, colour, effect, speed, intensity, palette,
+  segments and presets of addressable strips. Nightlight, sync, restart and
+  firmware update controls have no effect or are not offered.
+
 ## Development on a remote Linux host over SSH
 
 Deploy the repo to any Linux machine (e.g. a Raspberry Pi) and run it from the

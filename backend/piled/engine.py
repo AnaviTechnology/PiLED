@@ -7,7 +7,7 @@ import numpy as np
 from . import __version__
 from .config import Settings
 from .diagnostics import Diagnostics
-from .models import OutputKind, PowerSettings
+from .models import OutputKind, PowerSettings, WledSettings
 from .outputs import OutputManager
 from .power import LimitResult, PowerLimiter
 from .presets import PresetManager
@@ -43,6 +43,8 @@ class Engine:
         # last non-zero brightness, restored when turning the output back ON
         self.last_brightness: int = 100
         self.presets = PresetManager(self)
+        # preset last loaded and not modified since, -1 if none (WLED "ps")
+        self.current_preset: int = -1
         self.renderer: Renderer | None = None
 
     def _load_settings(self) -> None:
@@ -50,6 +52,7 @@ class Engine:
         self.power_settings = PowerSettings(**(ps or {}))
         if hasattr(self, "limiter"):
             self.limiter.update_settings(self.power_settings)
+        self.wled_settings = WledSettings(**(self.store.get_setting("wled") or {}))
         auth = self.store.get_setting("auth") or {}
         self.auth_settings = {"enabled": bool(auth.get("enabled", True))}
 
@@ -84,6 +87,11 @@ class Engine:
             self.limiter.update_settings(ps)
             self.store.set_setting("power", ps.model_dump(mode="json"))
 
+    def set_wled_settings(self, ws: WledSettings) -> None:
+        with self.lock:
+            self.wled_settings = ws
+            self.store.set_setting("wled", ws.model_dump(mode="json"))
+
     def _apply_on_brightness(self, patch: dict) -> None:
         """Keep `on` and `brightness` in sync: brightness 0% <=> OFF.
 
@@ -111,6 +119,7 @@ class Engine:
 
     def apply_state(self, patch: dict) -> None:
         with self.lock:
+            self.current_preset = -1
             self._apply_on_brightness(patch)
             for key in _STATE_KEYS:
                 if key in patch and key not in ("on", "brightness"):

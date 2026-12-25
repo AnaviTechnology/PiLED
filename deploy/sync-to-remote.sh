@@ -33,6 +33,9 @@ rsync -a --delete \
   --exclude '.opencode/' \
   ./ "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR}/"
 
+# pick up new Python dependencies (the venv install is editable)
+ssh "${REMOTE_USER}@${REMOTE_HOST}" "cd ${REMOTE_DIR} && .venv/bin/pip install -q -e ."
+
 ssh "${REMOTE_USER}@${REMOTE_HOST}" 'sudo -n systemctl restart piled-dev'
 echo "Synced to ${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR} and restarted piled-dev"
 echo "Logs: ssh ${REMOTE_USER}@${REMOTE_HOST} 'journalctl -u piled-dev -f'"

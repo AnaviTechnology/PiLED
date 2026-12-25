@@ -6,7 +6,7 @@ from .auth import current_user, require_admin
 from fastapi.responses import JSONResponse
 
 from ..effects import effect_metadata
-from ..models import OutputConfig, Palette, PowerSettings, Segment
+from ..models import OutputConfig, Palette, PowerSettings, Segment, WledSettings
 from ..palettes import BUILTIN_PALETTES, builtin_palette_ids
 
 router = APIRouter(prefix="/api")
@@ -178,6 +178,21 @@ def put_power_settings(request: Request, body: dict, _: dict = Depends(require_a
         raise HTTPException(422, str(exc))
     eng(request).set_power_settings(ps)
     return ps.model_dump(mode="json")
+
+
+@router.get("/wled/settings")
+def get_wled_settings(request: Request, _: dict = Depends(current_user)):
+    return eng(request).wled_settings.model_dump(mode="json")
+
+
+@router.put("/wled/settings")
+def put_wled_settings(request: Request, body: dict, _: dict = Depends(require_admin)):
+    try:
+        ws = WledSettings(**body)
+    except Exception as exc:
+        raise HTTPException(422, str(exc))
+    eng(request).set_wled_settings(ws)
+    return ws.model_dump(mode="json")
 
 
 @router.get("/hardware/pwm")

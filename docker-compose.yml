@@ -4,12 +4,14 @@ services:
     image: pileld:latest
     container_name: pileld
     restart: unless-stopped
-    # Option A (recommended on Raspberry Pi): host network so the web UI, API and
-    # future mDNS discovery are directly reachable on the LAN.
-    # network_mode: host
-    # Option B: explicit port mapping.
-    ports:
-      - "8080:8080"
+    # Host network: the web UI is on port 8080, the WLED API on port 80, and
+    # mDNS discovery (Home Assistant) reaches the LAN.
+    network_mode: host
+    # Without host network there is no discovery; map the ports instead and add
+    # PiLED in Home Assistant by IP address.
+    # ports:
+    #   - "8080:8080"
+    #   - "80:80"
     volumes:
       # Persistent configuration, presets, playlists and database.
       - ./data:/data
@@ -30,5 +32,6 @@ services:
       - PILED_DATA_DIR=/data
       - PILED_HOST=0.0.0.0
       - PILED_PORT=8080
+      - PILED_WLED_PORT=80
       # Force the simulated output driver (useful for CI / x86 dev machines):
       # - PILED_SIMULATE=1
