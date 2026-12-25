@@ -6,7 +6,15 @@ from .auth import current_user, require_admin
 from fastapi.responses import JSONResponse
 
 from ..effects import effect_metadata
-from ..models import OutputConfig, Palette, PowerSettings, Segment, WledSettings
+from ..models import (
+    DEFAULT_PLAYLIST_SECONDS,
+    OutputConfig,
+    Palette,
+    Playlist,
+    PowerSettings,
+    Segment,
+    WledSettings,
+)
 from ..palettes import BUILTIN_PALETTES, builtin_palette_ids
 
 router = APIRouter(prefix="/api")
@@ -274,6 +282,48 @@ def load_preset(request: Request, preset_id: int, _: dict = Depends(current_user
         return eng(request).presets.load(preset_id)
     except KeyError:
         raise HTTPException(404, "unknown preset")
+
+
+@router.get("/playlists")
+def list_playlists(request: Request, _: dict = Depends(current_user)):
+    player = eng(request).player
+    return {
+        "playlists": player.list(),
+        "playing": player.playing,
+        "default_duration": DEFAULT_PLAYLIST_SECONDS,
+    }
+
+
+def _save_playlist(request: Request, body: dict, playlist_id: int | None) -> dict:
+    try:
+        saved = eng(request).player.save(Playlist(**body), playlist_id)
+    except KeyError:
+        raise HTTPException(404, "unknown playlist")
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {"id": saved}
+
+
+@router.post("/playlists")
+def create_playlist(request: Request, body: dict, _: dict = Depends(require_admin)):
+    return _save_playlist(request, body, None)
+
+
+@router.put("/playlists/{playlist_id}")
+def update_playlist(request: Request, playlist_id: int, body: dict, _: dict = Depends(require_admin)):
+    return _save_playlist(request, body, playlist_id)
+
+
+@router.post("/playlists/stop")
+def stop_playlist(request: Request, _: dict = Depends(current_user)):
+    eng(request).player.stop()
+    return {"playing": -1}
+
+
+@router.post("/playlists/next")
+def next_playlist_entry(request: Request, _: dict = Depends(current_user)):
+    eng(request).player.next()
+    return {"playing": eng(request).player.playing}
 
 
 @router.get("/backup")

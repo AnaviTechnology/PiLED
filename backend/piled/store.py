@@ -329,8 +329,8 @@ class Store:
                     )
             for p in data.get("presets") or []:
                 self._db.execute(
-                    "INSERT INTO presets(name,quick,data) VALUES(?,?,?)",
-                    (p.get("name", "Preset"), p.get("quick", ""), json.dumps(p.get("data", {}))),
+                    "INSERT INTO presets(id,name,quick,data) VALUES(?,?,?,?)",
+                    (p.get("id"), p.get("name", "Preset"), p.get("quick", ""), json.dumps(p.get("data", {}))),
                 )
             for p in data.get("palettes") or []:
                 self._db.execute(

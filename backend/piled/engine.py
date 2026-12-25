@@ -9,6 +9,7 @@ from .config import Settings
 from .diagnostics import Diagnostics
 from .models import OutputKind, PowerSettings, WledSettings
 from .outputs import OutputManager
+from .playlists import PlaylistPlayer
 from .power import LimitResult, PowerLimiter
 from .presets import PresetManager
 from .renderer import Renderer
@@ -43,6 +44,7 @@ class Engine:
         # last non-zero brightness, restored when turning the output back ON
         self.last_brightness: int = 100
         self.presets = PresetManager(self)
+        self.player = PlaylistPlayer(self)
         # preset last loaded and not modified since, -1 if none (WLED "ps")
         self.current_preset: int = -1
         self.renderer: Renderer | None = None
@@ -121,6 +123,8 @@ class Engine:
         with self.lock:
             self.current_preset = -1
             self._apply_on_brightness(patch)
+            if not self.state["on"]:
+                self.player.stop()  # or the next entry would switch on again
             for key in _STATE_KEYS:
                 if key in patch and key not in ("on", "brightness"):
                     self.state[key] = patch[key]
@@ -180,6 +184,7 @@ class Engine:
                 "speed": self.state["speed"],
                 "intensity": self.state["intensity"],
                 "palette": self.state["palette"],
+                "playlist": self.player.playing,
                 "outputs": outs,
                 "power": self.power_info.to_dict(),
                 "address_space": self.outputs.address_space(),

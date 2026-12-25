@@ -176,7 +176,7 @@ def state(engine) -> dict:
             "bri": bri_out(bri),
             "transition": 0,
             "ps": engine.current_preset,
-            "pl": -1,
+            "pl": engine.player.playing,
             "nl": {"on": False, "dur": 60, "mode": 1, "tbri": 0, "rem": -1},
             "udpn": {"send": False, "recv": False, "sgrp": 0, "rgrp": 0},
             "lor": 0,
@@ -274,6 +274,23 @@ def presets_document(engine) -> dict:
         if p.get("quick"):
             entry["ql"] = p["quick"]
         doc[str(p["id"])] = entry
+    known = {int(i) for i in doc}
+    for p in engine.player.list():
+        items = [i for i in p["items"] if i["preset"] in known]
+        entry = {
+            "n": p["name"],
+            "playlist": {
+                "ps": [i["preset"] for i in items],
+                "dur": [round(i["duration"] * 10) for i in items],  # tenths of a second
+                "transition": [0 for _ in items],
+                "repeat": p["repeat"],
+                "end": p["end"] or 0,
+                "r": p["shuffle"],
+            },
+        }
+        if p["quick"]:
+            entry["ql"] = p["quick"]
+        doc[str(p["id"])] = entry
     return doc
 
 
@@ -288,6 +305,10 @@ def apply(engine, body: dict) -> None:
                 engine.presets.load(preset)
             except KeyError:
                 pass
+        if body.get("pl") == -1:
+            engine.player.stop()
+        if body.get("np"):
+            engine.player.next()
         _apply_master(engine, body)
         segments = body.get("seg")
         if isinstance(segments, dict):

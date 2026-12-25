@@ -149,6 +149,7 @@ async def broadcast_loop(app, interval: float = 0.25) -> None:
                 "preview": eng.preview(),
             })
             await _broadcast_wled(eng, last_wled)
+            eng.player.tick()
         except asyncio.CancelledError:
             raise
         except Exception as exc:

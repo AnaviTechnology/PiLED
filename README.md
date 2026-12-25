@@ -75,7 +75,7 @@ add the WLED integration by IP address). Both must be on the same network.
 - Like WLED it needs **no login**. Disable it or limit it to certain IP
   addresses under *Settings → Home Assistant (WLED API)*.
 - Supported: on/off, brightness, colour, effect, speed, intensity, palette,
-  segments and presets of addressable strips. Nightlight, sync, restart and
+  segments, presets and playlists of addressable strips. Nightlight, sync, restart and
   firmware update controls have no effect or are not offered.
 
 ## Development on a remote Linux host over SSH

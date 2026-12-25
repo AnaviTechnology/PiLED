@@ -19,6 +19,7 @@ export interface OutputState {
 
 export interface AppState {
   // brightness is 0-100 % (100% == 255)
+  playlist: number
   on: boolean; brightness: number; color: number[]; white: number; kelvin: number
   effect: string; speed: number; intensity: number; palette: string | null
   outputs: OutputState[]; power: any; address_space: any; fps: number; version: string
@@ -106,6 +107,10 @@ export async function savePreset(name: string, quick = ''): Promise<void> {
 }
 export async function loadPreset(id: number): Promise<void> {
   await post(`/api/presets/${id}/load`, {})
+  await refresh()
+}
+export async function playlistAction(action: 'stop' | 'next'): Promise<void> {
+  await post(`/api/playlists/${action}`, {})
   await refresh()
 }
 export async function deletePreset(id: number): Promise<void> {

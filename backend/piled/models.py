@@ -253,6 +253,28 @@ class Preset(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
+# How long a new playlist entry is shown, in seconds.
+DEFAULT_PLAYLIST_SECONDS = 10.0
+
+
+class PlaylistItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    preset: int
+    duration: float = Field(default=DEFAULT_PLAYLIST_SECONDS, ge=0.5, le=6500)  # seconds
+
+
+class Playlist(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = "Playlist"
+    quick: str = ""
+    items: list[PlaylistItem] = Field(min_length=1, max_length=100)
+    repeat: int = Field(default=0, ge=0)  # times to play, 0 = forever
+    shuffle: bool = False
+    end: Optional[int] = None  # preset shown after the last repeat
+
+
 class Palette(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
