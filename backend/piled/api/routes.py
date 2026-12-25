@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from .auth import current_user, require_admin
 from fastapi.responses import JSONResponse
 
-from ..effects import effect_metadata
 from ..models import (
+    DEFAULT_ANALOG_GPIOS,
+    DEFAULT_LED_COUNT,
     DEFAULT_PLAYLIST_SECONDS,
     OutputConfig,
     Palette,
@@ -57,6 +58,7 @@ def create_output(request: Request, body: dict, _: dict = Depends(require_admin)
         rt = eng(request).outputs.add(cfg)
     except ValueError as exc:
         raise HTTPException(409, str(exc))
+    eng(request).check_effect()
     return rt.config.model_dump(mode="json")
 
 
@@ -73,6 +75,7 @@ def update_output(request: Request, output_id: str, body: dict, _: dict = Depend
         raise HTTPException(404, f"unknown output '{output_id}'")
     except ValueError as exc:
         raise HTTPException(409, str(exc))
+    eng(request).check_effect()
     return rt.config.model_dump(mode="json")
 
 
@@ -142,8 +145,8 @@ def delete_segment(request: Request, output_id: str, segment_id: int, _: dict = 
 
 
 @router.get("/effects")
-def list_effects(_: dict = Depends(current_user)):
-    return {"effects": effect_metadata()}
+def list_effects(request: Request, _: dict = Depends(current_user)):
+    return {"effects": eng(request).effect_metadata()}
 
 
 @router.get("/palettes")
@@ -229,6 +232,8 @@ def pwm_hardware(_: dict = Depends(current_user)):
         for i, gpio in enumerate([12, 13, 18, 19]):
             gpio_map.append({"gpio": gpio, "chip": chip, "channel": i})
     return {
+        "default_gpios": list(DEFAULT_ANALOG_GPIOS),
+        "default_led_count": DEFAULT_LED_COUNT,
         "available": bool(chips),
         "chips": chips,
         "gpio_map": gpio_map,

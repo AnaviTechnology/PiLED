@@ -52,7 +52,8 @@ Stop with `docker compose stop` — PiLED shuts the LEDs off safely on SIGTERM.
 ```bash
 sudo apt-get install -y python3-venv python3-dev gcc libffi-dev
 sudo mkdir -p /opt/piled /var/lib/piled
-sudo python3 -m venv /opt/piled/venv
+sudo apt install python3-gpiozero python3-lgpio   # software PWM for analog strips
+sudo python3 -m venv --system-site-packages /opt/piled/venv
 sudo /opt/piled/venv/bin/pip install "/opt/piled-src[hardware]"   # rpi_ws281x + spidev + Blinka on arm64
 # on Raspberry Pi 5 add the pi5 extra (PIO neopixel driver, rpi_ws281x DMA unsupported):
 # sudo /opt/piled/venv/bin/pip install "/opt/piled-src[hardware,pi5]"
@@ -75,7 +76,7 @@ add the WLED integration by IP address). Both must be on the same network.
 - Like WLED it needs **no login**. Disable it or limit it to certain IP
   addresses under *Settings → Home Assistant (WLED API)*.
 - Supported: on/off, brightness, colour, effect, speed, intensity, palette,
-  segments, presets and playlists of addressable strips. Nightlight, sync, restart and
+  segments, presets and playlists. An analog strip appears as a light with one segment. Nightlight, sync, restart and
   firmware update controls have no effect or are not offered.
 
 ## Development on a remote Linux host over SSH
@@ -121,6 +122,11 @@ ssh "$PILED_REMOTE_USER@$PILED_REMOTE_HOST" 'journalctl -u piled-dev -f'   # log
   only WS281x backend (`driver: "auto"`/`"neopixel"`; the old direct `rpi_ws281x` driver was
   removed as redundant). APA102/SK9822 use SPI (`/dev/spidev0.x`). Common GND between Pi and
   strip; power the strip from a properly rated PSU.
+- **ANAVI Light pHAT** (12V RGB, non-addressable): select *Analog* in Settings; the
+  default pins are red GPIO9, green GPIO11 and blue GPIO10, driven by software PWM
+  (`gpiozero` + `lgpio`). Segments and pixel effects do not apply. Keep SPI disabled,
+  as it uses the same pins. Set the LED count (default 30): the power estimate
+  assumes 20 mA per LED at full white.
 - **12V/24V analog strips**: driven through MOSFETs on hardware PWM channels via sysfs
   (`/sys/class/pwm`), following the wiring of the
   [Anavi Light pHAT](https://github.com/AnaviTechnology/anavi-docs/blob/main/anavi-light-phat/anavi-light-phat.md)

@@ -18,19 +18,25 @@ const strip = ref({
   type: 'neopixel' as 'neopixel' | 'analog',
   protocol: 'WS2812B',
   driver: 'auto',
-  ledCount: 60,
+  ledCount: 0, // default from the backend
   dataGpio: 18,
   analogChannels: 3 as 1 | 3,
-  gpios: [18, 12, 19] as number[], // analog: 1 = [w], 3 = [R, G, B]
+  gpios: [] as number[], // analog: 1 = [w], 3 = [R, G, B]; defaults from the backend
 })
-const pwmHw = ref<any>({ available: false, chips: [], gpio_map: [] })
 const formErr = ref('')
 
-function gpioToChannel(gpio: number, idx: number): { gpio: number; chip: number; channel: number } {
-  const m = pwmHw.value.gpio_map?.find((g: any) => g.gpio === gpio)
-  if (m) return { gpio, chip: m.chip, channel: m.channel }
-  const chip = pwmHw.value.chips?.[0]?.chip ?? 0
-  return { gpio, chip, channel: idx }
+// keep showing what is configured, not the defaults
+function showStrip(o: any) {
+  if (!o) return
+  const a = o.config[o.kind]
+  Object.assign(strip.value, { name: o.name, ledCount: a.led_count })
+  if (o.kind === 'addressable') {
+    Object.assign(strip.value, { type: 'neopixel', protocol: a.protocol, driver: a.driver, dataGpio: a.data_gpio })
+  } else {
+    strip.value.type = 'analog'
+    strip.value.analogChannels = a.channels.length === 1 ? 1 : 3
+    a.channels.forEach((c: any, i: number) => { strip.value.gpios[i] = c.gpio })
+  }
 }
 
 async function addStrip() {
@@ -59,10 +65,9 @@ async function addStrip() {
       cfg.analog = {
         channel_type: n === 1 ? 'single' : 'rgb',
         voltage: 12, // informational only (watts estimate); set via API for 24V installs
-        pwm_frequency: 1000,
         channel_order: 'RGB',
-        channels: gpios.map((g, i) => gpioToChannel(g, i)),
-        max_ma: { r: 500, g: 500, b: 500, w: 500 },
+        channels: gpios.map((gpio) => ({ gpio })),
+        led_count: strip.value.ledCount,
       }
     }
     await createOutput(cfg)
@@ -126,7 +131,13 @@ onMounted(async () => {
   if (p) powerForm.value = p.settings
   const w = await get('/api/wled/settings').catch(() => null)
   if (w) showWled(w)
-  pwmHw.value = await get('/api/hardware/pwm').catch(() => ({ available: false, chips: [], gpio_map: [] }))
+  const hw = await get('/api/hardware/pwm').catch(() => null)
+  if (hw) {
+    strip.value.gpios = [...hw.default_gpios]
+    strip.value.ledCount = hw.default_led_count
+  }
+  await refresh()
+  showStrip(s.value?.outputs[0])
 })
 
 function stripSummary(o: any): string {
@@ -136,7 +147,7 @@ function stripSummary(o: any): string {
   }
   const a = o.config.analog
   const gpios = a.channels.map((c: any) => 'GPIO' + c.gpio).join(', ')
-  return `${a.channel_type.toUpperCase()} · ${o.channels} ch · ${gpios}`
+  return `${a.channel_type.toUpperCase()} · ${a.led_count} LEDs · ${gpios}`
 }
 </script>
 
@@ -153,7 +164,7 @@ function stripSummary(o: any): string {
           <td>{{ o.kind === 'addressable' ? 'NeoPixel' : 'Analog PWM' }}</td>
           <td>{{ stripSummary(o) }}</td>
           <td>
-            <span class="badge ok" v-if="o.driver.hardware">hw</span>
+            <span class="badge ok" v-if="o.driver.hardware">{{ o.driver.protocol === 'sw PWM' ? 'sw PWM' : 'hw' }}</span>
             <span class="badge sim" v-else>simulated</span>
             <div class="muted" style="font-size:11px">{{ o.driver.detail }}</div>
           </td>
@@ -198,11 +209,9 @@ function stripSummary(o: any): string {
               <input type="number" v-model.number="strip.gpios[i - 1]" min="0" max="27" style="width: 80px" />
             </div>
           </div>
-          <p class="muted" v-if="pwmHw.available">
-            PWM available: {{ pwmHw.chips.map((c: any) => 'pwmchip' + c.chip + ' ch' + c.channels.join(',')).join('; ') }}
-            (GPIO 12/13/18/19 map automatically on Pi 5). Drive 12V/24V strips via MOSFETs.
-          </p>
-          <p class="muted" v-else>No PWM hardware detected (simulated mode) — GPIOs are recorded but output is simulated.</p>
+          <div><label>LED count</label><input type="number" v-model.number="strip.ledCount" min="1" style="width: 90px" /></div>
+          <p class="muted">The LED count is used to estimate the power consumption.</p>
+          <p class="muted">12V/24V strips through MOSFETs, driven by software PWM on any GPIO. The defaults match ANAVI Light pHAT: red GPIO9, green GPIO11, blue GPIO10.</p>
         </template>
 
         <div class="row">

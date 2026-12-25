@@ -92,8 +92,8 @@ class PowerLimiter:
         names = CHANNEL_NAMES[cfg.channel_type.value]
         total = 0.0
         for i in range(min(len(vals), len(names))):
-            total += float(vals[i]) / 255.0 * float(cfg.max_ma.get(names[i], 500.0))
-        return total
+            total += float(vals[i]) / 255.0
+        return total * cfg.led_count * cfg.ma_per_led_channel
 
     def compute(self, items: list[tuple[OutputConfig, np.ndarray]]) -> LimitResult:
         s = self.settings

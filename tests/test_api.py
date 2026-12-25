@@ -262,7 +262,7 @@ def test_single_analog_rgb_output_flow(client):
                 {"gpio": 18, "chip": 2, "channel": 2},
                 {"gpio": 19, "chip": 2, "channel": 3},
             ],
-            "max_ma": {"r": 500, "g": 500, "b": 500},
+            "led_count": 75,
         },
     })
     assert r.status_code == 200, r.text

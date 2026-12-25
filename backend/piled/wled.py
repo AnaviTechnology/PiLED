@@ -56,8 +56,16 @@ def effects() -> list[dict]:
     return ordered + list(meta.values())
 
 
-def effect_names() -> list[str]:
-    return [e["name"] for e in effects()]
+def effect_names(engine) -> list[str]:
+    """Names by WLED id. "RSVD" is WLED's placeholder for an unavailable
+    effect, which keeps the ids of the others."""
+    usable = {e["id"] for e in engine.effect_metadata()}
+    return [e["name"] if e["id"] in usable else "RSVD" for e in effects()]
+
+
+def _effect_count(engine) -> int:
+    # clients fetch the effect list again when this changes
+    return len(engine.effect_metadata())
 
 
 def palette_entries(engine) -> list[tuple[str, str]]:
@@ -112,12 +120,19 @@ def _color_in(value) -> list[int] | None:
 
 # --- segments ---------------------------------------------------------------
 
+def _strips(engine) -> list:
+    """Outputs shown to WLED clients: the addressable strips, or else the
+    analog ones, each of which looks like a strip with a single LED."""
+    runtimes = engine.outputs.list()
+    addressable = [r for r in runtimes if r.config.kind == OutputKind.addressable]
+    return sorted(addressable or runtimes, key=lambda r: r.config.start_index)
+
+
 def _segment_slots(engine) -> list[tuple]:
     """(output, segment) pairs in WLED id order. The segment is None for an
     output without stored segments, which is shown as one full-length one."""
     slots = []
-    runtimes = [r for r in engine.outputs.list() if r.config.kind == OutputKind.addressable]
-    for rt in sorted(runtimes, key=lambda r: r.config.start_index):
+    for rt in _strips(engine):
         if not rt.segments:
             slots.append((rt, None))
         else:
@@ -190,7 +205,7 @@ def state(engine) -> dict:
 
 def info(engine, ws_clients: int = 0) -> dict:
     with engine.lock:
-        runtimes = [r for r in engine.outputs.list() if r.config.kind == OutputKind.addressable]
+        runtimes = _strips(engine)
         count = max((r.config.start_index + r.config.length for r in runtimes), default=0)
         segments = len(_segment_slots(engine))
         presets = presets_document(engine)
@@ -221,7 +236,7 @@ def info(engine, ws_clients: int = 0) -> dict:
         "lm": "",
         "lip": "",
         "ws": ws_clients,
-        "fxcount": len(effect_names()),
+        "fxcount": _effect_count(engine),
         "palcount": palette_count,
         "cpalcount": 0,
         "fs": {
@@ -248,7 +263,7 @@ def document(engine, ws_clients: int = 0) -> dict:
     return {
         "state": state(engine),
         "info": info(engine, ws_clients),
-        "effects": effect_names(),
+        "effects": effect_names(engine),
         "palettes": [name for _, name in palette_entries(engine)],
     }
 
@@ -403,6 +418,16 @@ def _apply_segment(engine, slots: list, wid, patch: dict) -> None:
     if patch.get("stop") == 0:
         if seg is not None:
             _set_segments(engine, rt, [s for s in rt.segments if s is not seg])
+        return
+
+    if rt.config.kind == OutputKind.analog:
+        # analog outputs follow the global state and have no segments
+        look = {k: changes[k] for k in ("effect", "speed", "intensity", "palette") if k in changes}
+        if "colors" in changes:
+            look["color"] = changes["colors"][0]
+        if look:
+            engine.apply_state(look)
+        _apply_master(engine, {k: patch[k] for k in ("on", "bri") if k in patch})
         return
 
     # With a single segment its look is also the global one shown in the web UI

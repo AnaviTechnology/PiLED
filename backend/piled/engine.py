@@ -7,6 +7,7 @@ import numpy as np
 from . import __version__
 from .config import Settings
 from .diagnostics import Diagnostics
+from .effects import effect_metadata
 from .models import OutputKind, PowerSettings, WledSettings
 from .outputs import OutputManager
 from .playlists import PlaylistPlayer
@@ -70,6 +71,21 @@ class Engine:
                 self.renderer = Renderer(self)
                 self.renderer.start()
 
+    def analog_only(self) -> bool:
+        outputs = self.outputs.list()
+        return bool(outputs) and all(rt.config.kind == OutputKind.analog for rt in outputs)
+
+    def effect_metadata(self) -> list[dict]:
+        """The effects that make sense on the configured outputs."""
+        analog = self.analog_only()
+        return [e for e in effect_metadata() if e["analog"] or not analog]
+
+    def check_effect(self) -> None:
+        """Fall back to solid if the effect does not suit the outputs."""
+        with self.lock:
+            if self.state["effect"] not in {e["id"] for e in self.effect_metadata()}:
+                self.state["effect"] = "solid"
+
     def stop(self) -> None:
         if self.renderer is not None:
             self.renderer.stop()
@@ -128,6 +144,7 @@ class Engine:
             for key in _STATE_KEYS:
                 if key in patch and key not in ("on", "brightness"):
                     self.state[key] = patch[key]
+            self.check_effect()
             col = None
             if isinstance(patch.get("color"), (list, tuple)) and len(patch["color"]) >= 3:
                 col = [max(0, min(255, int(v))) for v in patch["color"][:3]]

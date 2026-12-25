@@ -63,6 +63,8 @@ rsync -a frontend/dist/ "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR}/frontend/di
 echo "==> Installing build dependencies on the remote"
 sudo_run apt-get update
 sudo_run apt-get install -y python3-venv python3-dev gcc make linux-libc-dev
+# software PWM for analog strips (packaged on Debian / Raspberry Pi OS only)
+sudo_run apt-get install -y python3-gpiozero python3-lgpio || echo "    (gpiozero/lgpio not available: no software PWM)"
 
 echo "==> Creating venv and installing piled[hardware] (editable)"
 if ssh_run 'grep -q "Raspberry Pi 5" /proc/device-tree/model 2>/dev/null'; then
@@ -72,7 +74,7 @@ else
   EXTRAS='hardware'
 fi
 ssh_run "cd ${REMOTE_DIR} \
-    && python3 -m venv .venv \
+    && python3 -m venv --system-site-packages .venv \
     && .venv/bin/pip install --upgrade pip \
     && .venv/bin/pip install -e '.[${EXTRAS}]'"
 

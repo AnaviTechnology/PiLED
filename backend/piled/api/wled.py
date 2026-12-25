@@ -57,13 +57,13 @@ def get_info(request: Request):
 
 
 @router.get("/json/effects")
-def get_effects():
-    return wled.effect_names()
+def get_effects(request: Request):
+    return wled.effect_names(eng(request))
 
 
 @router.get("/json/fxdata")
-def get_fxdata():
-    return ["" for _ in wled.effect_names()]
+def get_fxdata(request: Request):
+    return ["" for _ in wled.effect_names(eng(request))]
 
 
 @router.get("/json/palettes")

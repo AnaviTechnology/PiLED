@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import ipaddress
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def normalize_brightness(v) -> int:
@@ -14,6 +14,13 @@ def normalize_brightness(v) -> int:
     if v > 100:
         v = round(v * 100 / 255)
     return max(0, min(100, v))
+
+
+# LED count of a new strip.
+DEFAULT_LED_COUNT = 30
+# Full-on current of one color of one LED of a 12V 5050 strip: 20 mA per LED
+# chip, with three LEDs in series.
+DEFAULT_ANALOG_MA_PER_LED_CHANNEL = 20 / 3
 
 
 class OutputKind(str, Enum):
@@ -86,7 +93,7 @@ class AddressableConfig(BaseModel):
             return DriverBackend.AUTO
         return v
 
-    led_count: int = Field(default=30, ge=1, le=16384)
+    led_count: int = Field(default=DEFAULT_LED_COUNT, ge=1, le=16384)
     data_gpio: int = 18
     clock_gpio: Optional[int] = None
     color_order: ColorOrder = ColorOrder.GRB
@@ -116,18 +123,31 @@ class PwmChannel(BaseModel):
     inverted: bool = False
 
 
+# Red, green and blue channel GPIOs of ANAVI Light pHAT.
+DEFAULT_ANALOG_GPIOS = (9, 11, 10)
+
+
 class AnalogConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     channel_type: ChannelType = ChannelType.RGB
     channels: list[PwmChannel] = Field(default_factory=list)
-    pwm_frequency: int = Field(default=1000, ge=100, le=100_000)
+    # software works on any GPIO; hardware needs PWM pins (sysfs chip/channel)
+    backend: Literal["software", "hardware"] = "software"
+    pwm_frequency: int = Field(default=100, ge=100, le=100_000)
     pwm_resolution: int = Field(default=8, ge=8, le=16)
     channel_order: str = "RGB"
     voltage: int = Field(default=12, ge=5, le=24)
-    max_ma: dict[str, float] = Field(
-        default_factory=lambda: {"r": 500.0, "g": 500.0, "b": 500.0, "w": 500.0, "ww": 500.0, "cw": 500.0}
-    )
+    # only used to estimate the power draw
+    led_count: int = Field(default=DEFAULT_LED_COUNT, ge=1, le=16384)
+    ma_per_led_channel: float = Field(default=DEFAULT_ANALOG_MA_PER_LED_CHANNEL, gt=0)
+
+    @model_validator(mode="after")
+    def _default_channels(self):
+        count = CHANNEL_COUNTS[self.channel_type.value]
+        if not self.channels and count <= len(DEFAULT_ANALOG_GPIOS):
+            self.channels = [PwmChannel(gpio=g) for g in DEFAULT_ANALOG_GPIOS[:count]]
+        return self
 
 
 # Default per-output current budget: 2 A (separate knob from the PSU budget).

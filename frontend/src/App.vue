@@ -17,9 +17,12 @@ const allTabs = [
   { id: 'settings', label: 'Settings' },
 ]
 const isAdmin = computed(() => !user.value || user.value.role === 'admin')
+// analog (PWM) strips have no pixels, so no segments
+const analogOnly = computed(() => !!store.s?.outputs.length && store.s.outputs.every((o) => o.kind === 'analog'))
 const tabs = computed(() => {
-  if (isAdmin.value) return allTabs
-  return allTabs.filter((t) => ['dashboard', 'effects', 'presets'].includes(t.id))
+  const list = allTabs.filter((t) => t.id !== 'segments' || !analogOnly.value)
+  if (isAdmin.value) return list
+  return list.filter((t) => ['dashboard', 'effects', 'presets'].includes(t.id))
 })
 const active = ref('dashboard')
 watch(tabs, (t) => { if (!t.some((x) => x.id === active.value)) active.value = 'dashboard' })

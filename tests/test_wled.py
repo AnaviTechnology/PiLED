@@ -52,7 +52,7 @@ def test_off_keeps_brightness(ha):
 
 
 def test_single_segment_updates_the_global_state(ha, client):
-    fx = core.effect_names().index("Fire")
+    fx = [e["id"] for e in core.effects()].index("fire")
     state = post(ha, {"seg": [{"id": 0, "fx": fx, "col": [[255, 0, 0]], "pal": 1, "sx": 10}]})
     seg = state["seg"][0]
     assert (seg["fx"], seg["col"][0], seg["pal"], seg["sx"]) == (fx, [255, 0, 0], 1, 10)

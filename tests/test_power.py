@@ -1,6 +1,7 @@
 import numpy as np
 
 from piled.models import (
+    DEFAULT_LED_COUNT,
     DEFAULT_MAX_PSU_MA,
     AddressableConfig,
     AnalogConfig,
@@ -43,11 +44,12 @@ def test_addressable_color_aware():
 def test_analog_estimate():
     out = OutputConfig(
         id="a1", kind=OutputKind.analog,
-        analog=AnalogConfig(channel_type=ChannelType.RGB, max_ma={"r": 500, "g": 400, "b": 300}),
+        analog=AnalogConfig(channel_type=ChannelType.RGB, led_count=60),
     )
     vals = np.array([255.0, 128.0, 0.0])
     ma = PowerLimiter.estimate_analog(vals, out.analog)
-    assert abs(ma - (500 + 400 * 128 / 255)) < 1e-6
+    per_channel = out.analog.led_count * out.analog.ma_per_led_channel
+    assert abs(ma - per_channel * (1 + 128 / 255)) < 1e-6
 
 
 def test_global_limiter_scales_down():
@@ -95,3 +97,10 @@ def test_safety_reserve():
     frame = np.full((100, 3), 255.0)
     res = lim.compute([(out, frame)])
     assert abs(res.multiplier - 800 / 6000) < 1e-6
+
+
+def test_analog_estimate_scales_with_led_count():
+    full = np.full(3, 255.0)
+    assert AnalogConfig().led_count == DEFAULT_LED_COUNT
+    assert abs(PowerLimiter.estimate_analog(full, AnalogConfig()) - 600.0) < 1e-6
+    assert abs(PowerLimiter.estimate_analog(full, AnalogConfig(led_count=150)) - 3000.0) < 1e-6

@@ -84,5 +84,6 @@ class PresetManager:
                     # the strip may be shorter than when the preset was saved
                     segments = [Segment(**s) for s in od["segments"]]
                     eng.outputs.set_segments(oid, eng.outputs._fit_segments(rt.config, segments))
+            eng.check_effect()
             eng.current_preset = preset_id
         return True

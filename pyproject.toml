@@ -42,6 +42,7 @@ audio = [
 ]
 dev = [
     "pytest>=8",
+    "gpiozero>=2",
     "httpx>=0.27",
 ]
 

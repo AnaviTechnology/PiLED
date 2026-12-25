@@ -85,6 +85,7 @@ export function setState(patch: Record<string, unknown>): void {
 export async function createOutput(cfg: any): Promise<void> {
   await post('/api/outputs', cfg)
   await refresh()
+  await loadMeta() // the available effects depend on the strip type
 }
 export async function updateOutput(id: string, cfg: any): Promise<void> {
   await put(`/api/outputs/${id}`, cfg)
@@ -93,6 +94,7 @@ export async function updateOutput(id: string, cfg: any): Promise<void> {
 export async function deleteOutput(id: string): Promise<void> {
   await del(`/api/outputs/${id}`)
   await refresh()
+  await loadMeta() // the available effects depend on the strip type
 }
 export async function setSegments(id: string, segments: SegmentState[]): Promise<void> {
   await put(`/api/outputs/${id}/segments`, { segments })

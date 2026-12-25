@@ -56,11 +56,16 @@ def create_driver(output: OutputConfig, simulate: bool = False) -> LedDriver:
     channels = output.channel_count
     if not simulate and cfg is not None:
         try:
-            from .pwm import PwmDriver
+            if cfg.backend == "software":
+                from .softpwm import SoftPwmDriver
 
-            driver = PwmDriver(cfg)
+                driver = SoftPwmDriver(cfg)
+            else:
+                from .pwm import PwmDriver
+
+                driver = PwmDriver(cfg)
             driver.init()
-            log.info("output %s: using sysfs PWM hardware driver", output.id)
+            log.info("output %s: using %s PWM driver", output.id, cfg.backend)
             return driver
         except Exception as exc:
             log.warning("output %s: PWM unavailable (%s); using simulated driver", output.id, exc)
